@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Caching, Animated</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=DM+Sans:wght@400;500;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: bright, playful classroom explainer that stays exact
+   IDEA: a shop counter: the cache is the shelf behind the counter, the database is the warehouse out back
+   PICTURE: a live request flow with packets racing between client, app, cache and database
+   COLOUR and TYPE: navy hero, one candy colour per topic band (blue, amber, pink, mint, violet, orange, sky); Sora + DM Sans
+   LAYOUT: hero demo, section links, each topic a full-width coloured band holding a working demo and notes */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#10121c);--ink:light-dark(#151826,#eef0fa);--mute:light-dark(#555a70,#a9aec6);--card:light-dark(#ffffff,#1a1d2c);--line:light-dark(#e3e5ef,#2c3045);
+--blue:#3a86ff;--amber:#ffb703;--pink:#ff4d6d;--mint:#06d6a0;--violet:#8338ec;--orange:#fb5607;--sky:#00b4d8;--hero:light-dark(#1d2357,#0b0e22)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "DM Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Sora,system-ui,sans-serif;line-height:1.1;text-wrap:balance;margin:0 0 .5em}
+h2{font-size:clamp(28px,4vw,42px)}h3{font-size:20px}p{max-width:70ch}
+.band{padding:clamp(28px,4vw,64px) max(5vw,16px)}.in{max-width:1240px;margin:0 auto}
+.card{background:var(--card);border-radius:18px;padding:20px;box-shadow:0 1px 0 var(--line),0 8px 24px light-dark(#1a1f4012,#0006)}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+.btn{font:600 15px "DM Sans",sans-serif;min-height:44px;padding:10px 18px;border-radius:999px;border:0;cursor:pointer;background:var(--ink);color:var(--bg)}
+.btn.c{color:#fff}.btn:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+code,.mono{font-family:"JetBrains Mono",monospace;font-size:.9em}code{overflow-wrap:anywhere;background:light-dark(#f0f1f7,#262a3d);padding:1px 6px;border-radius:6px}
+.fig{position:relative}.fig>svg{display:block;width:100%;height:auto}
+pre,.scroll{overflow-x:auto}.scroll a{flex:none}html{scroll-padding-top:72px;scroll-behavior:smooth}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line);vertical-align:top}th{font-family:Sora,sans-serif;font-size:14px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:700}.stack td:empty{display:none}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head><body>
+
+<style>
+.hero{background:var(--hero);color:#fff;position:relative;overflow:hidden}
+.hero::before{content:"";position:absolute;inset:0;background:radial-gradient(600px 300px at 85% 10%,#ff4d6d40,transparent),radial-gradient(500px 300px at 10% 100%,#06d6a033,transparent),radial-gradient(400px 260px at 50% 50%,#3a86ff30,transparent);pointer-events:none}
+.hero .in{position:relative;display:grid;gap:24px;grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:center}
+.hero h1{font-size:clamp(36px,5.5vw,60px)}.hero h1 span{color:var(--amber)}
+.hero p{color:#d6daf5}
+.stats{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}
+.stat{background:#ffffff14;border-radius:14px;padding:8px 14px}.stat b{display:block;font:700 26px Sora,sans-serif}.stat small{color:#c3c8ea}
+.link{stroke:#ffffff40;stroke-width:3;fill:none;stroke-dasharray:6 8;animation:march 1.2s linear infinite}
+@keyframes march{to{stroke-dashoffset:-28}}
+.nl{font:700 17px Sora,sans-serif;text-anchor:middle}.ns{font:500 12px "DM Sans",sans-serif;text-anchor:middle;opacity:.85}
+.pl{font:700 13px "JetBrains Mono",monospace;fill:#fff;paint-order:stroke;stroke:#0008;stroke-width:4px}
+.node rect{transition:transform .25s;transform-box:fill-box;transform-origin:center}
+.node.hit rect{filter:drop-shadow(0 0 14px #06d6a0)}.node.miss rect{filter:drop-shadow(0 0 14px #ff4d6d)}
+.node.pop rect{transform:scale(1.08)}
+.log{min-height:52px;background:#ffffff12;border-radius:14px;padding:12px 16px;display:flex;gap:10px;align-items:center;font-weight:500}
+.log i{width:12px;height:12px;border-radius:50%;flex:none;background:var(--mint)}
+.heroFig{background:#ffffff0d;border-radius:22px;padding:10px}
+@media(max-width:860px){.hero .in{grid-template-columns:1fr}}
+</style>
+<header class="band hero"><div class="in">
+ <div>
+  <h1>Caching, <span>animated</span></h1>
+  <p>A cache is a small, fast store that keeps copies of data you will probably ask for again, so you skip the slow trip to the database. Press a button and watch a request travel.</p>
+  <div class="stats"><div class="stat"><b id="hH">0</b><small>hits</small></div><div class="stat"><b id="hM">0</b><small>misses</small></div><div class="stat"><b id="hR">–</b><small>hit ratio</small></div><div class="stat"><b id="hL">–</b><small>last request</small></div></div>
+  <div class="row"><button class="btn c" style="background:var(--mint);color:#0b2a22" id="bHit">Send request (hit)</button><button class="btn c" style="background:var(--pink)" id="bMiss">Send request (miss)</button><button class="btn" style="background:#fff;color:#1d2357" id="bAuto">Auto-play</button></div>
+ </div>
+ <div>
+  <div class="fig heroFig"><svg id="hero" viewBox="0 0 760 270" role="img" aria-label="Request flow between client, app server, cache and database"></svg></div>
+  <div class="log" id="hlog"><i></i><span>Ready. The app always asks the cache before the database.</span></div>
+ </div>
+</div></header>
+
+<style>.nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}.nav .scroll{display:flex;gap:6px;padding:10px max(5vw,16px);max-width:1340px;margin:auto}.nav a{padding:8px 14px;border-radius:999px;text-decoration:none;color:var(--ink);font-weight:600;font-size:14px;background:light-dark(#f2f3f8,#1f2335)}.nav a:hover{background:var(--amber);color:#1d1d1d}.spd{display:flex;gap:4px;align-items:center;margin-left:auto;flex:none;font-weight:700;font-size:14px;padding-left:10px}.spd button{font:600 13px "DM Sans",sans-serif;min-height:38px;padding:6px 12px;border-radius:999px;border:0;background:light-dark(#f2f3f8,#1f2335);color:var(--ink);cursor:pointer}.spd button[aria-pressed=true]{background:var(--ink);color:var(--bg)}@media(max-width:900px){.nav{position:static}}</style>
+<nav class="nav"><div class="scroll">
+<a href="#live-sec">Live system</a><a href="#how">How it works</a><a href="#policies">Eviction policies</a><a href="#thrash">Thrashing</a><a href="#issues">Issues and fixes</a><a href="#writes">Write strategies</a><a href="#placement">Where to place</a><a href="#global">Global cache</a><a href="#cheat">Cheat sheet</a>
+<span class="spd" id="spd">Speed <button data-s=".25">Very slow</button><button data-s=".5" aria-pressed="true">Slow</button><button data-s="1">Normal</button></span>
+</div></nav>
+
+<style>
+.b-live{background:light-dark(#f3f0ff,#0d0f26)}
+.livewrap{display:grid;gap:16px;grid-template-columns:minmax(0,8fr) minmax(0,3.4fr)}
+@media(max-width:980px){.livewrap{grid-template-columns:1fr}}
+.stage{background:var(--hero);border-radius:22px;padding:8px;box-shadow:0 20px 50px #1d235740}
+#live{width:100%;height:clamp(400px,46vw,560px);display:block}
+.scn{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+.scn button{font:700 15px "DM Sans",sans-serif;min-height:46px;padding:8px 16px;border-radius:999px;border:0;cursor:pointer;color:#fff;opacity:.6;transition:opacity .2s,transform .2s}
+.scn button[aria-pressed=true]{opacity:1;transform:translateY(-2px);box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--ink)}
+.scn button:focus-visible{outline:3px solid var(--amber);outline-offset:3px}
+.met{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.met div{background:var(--card);border-radius:14px;padding:10px 14px}
+.met b{display:block;font:800 26px Sora,sans-serif;line-height:1.15;white-space:nowrap}.met small{color:var(--mute);font-size:13px}
+.tog{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:600;cursor:pointer;background:var(--card);padding:6px 14px;border-radius:999px}
+.tog input{width:22px;height:22px;accent-color:var(--violet)}
+#spark{width:100%;height:90px;display:block}
+.story h3{margin-bottom:6px}.story p{margin:.3em 0;font-size:15px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;margin-top:10px;color:var(--mute)}.legend i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.wild .card h3{font-size:18px}.wild .card p{font-size:15px;margin:.3em 0}.wild .card{border-top:6px solid var(--c)}
+</style>
+<section class="band b-live" id="live-sec"><div class="in">
+ <h2>Live system: real users, real database load</h2>
+ <p>This is a whole website running in miniature. Every dot is one user request travelling through a load balancer, an app server, a Redis cache and a database. Pick a real-world situation and watch the database gauge, the latency and the users’ faces.</p>
+ <div class="scn" id="scn"></div>
+ <div class="livewrap">
+  <div>
+   <div class="stage"><canvas id="live" role="img" aria-label="Animated simulation of users sending requests through a load balancer, app servers, cache shards and a database"></canvas></div>
+   <div class="legend"><span><i style="background:#3a86ff"></i>request going in</span><span><i style="background:#06d6a0"></i>answered from cache</span><span><i style="background:#ff4d6d"></i>cache miss / error</span><span><i style="background:#fb5607"></i>database trip</span><span><i style="background:#ffb703"></i>waiting on a lock</span><span><i style="background:#00b4d8"></i>local L1 hit</span></div>
+   <div class="row" style="margin-top:12px"><label class="tog"><input type="checkbox" id="tProt">Stampede protection (lock)</label><label class="tog"><input type="checkbox" id="tL1">Local L1 cache on app servers</label><button class="btn" id="lPause">Pause</button></div>
+  </div>
+  <div style="display:grid;gap:12px;align-content:start">
+   <div class="card story" id="story"></div>
+   <div class="met">
+    <div><b id="mR">0</b><small>requests / s</small></div><div><b id="mH">–</b><small>cache hit ratio</small></div>
+    <div><b id="mL">–</b><small>avg latency</small></div><div><b id="mD">0%</b><small>database load</small></div>
+    <div style="grid-column:1/-1"><b id="mE" style="color:var(--pink)">0</b><small>timed-out requests (last 5 s): unhappy users</small></div>
+   </div>
+   <div class="card" style="padding:12px"><small style="color:var(--mute)">Last 30 s: <b style="color:#fb5607">DB load</b> and <b style="color:#3a86ff">avg latency</b></small><canvas id="spark"></canvas></div>
+  </div>
+ </div>
+ <h3 style="margin-top:28px">Caching in the real world</h3>
+ <div class="grid wild" id="wild"></div>
+</div></section>
+
+<style>
+.b-how{background:light-dark(#eef4ff,#111a33)}
+.ladder .r{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) 6.5em;gap:10px;align-items:center;margin:8px 0}
+.ladder .bar{height:22px;border-radius:8px;width:0;transition:width 1.2s cubic-bezier(.2,.8,.2,1)}
+.ladder .v{text-align:right;font-weight:700;white-space:nowrap}
+.terms dt{font:700 16px Sora,sans-serif;color:var(--blue)}.terms dd{margin:0 0 10px}
+.calc label{display:block;font-weight:600;margin-top:10px}.calc input[type=range]{width:100%;accent-color:var(--blue);height:30px}
+.big{font:800 clamp(34px,5vw,52px) Sora,sans-serif;color:var(--blue);line-height:1}
+.cmp{height:16px;border-radius:8px;background:var(--pink);transition:width .4s}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0}.steps li{counter-increment:s;position:relative;padding:6px 0 6px 42px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:6px;width:30px;height:30px;border-radius:50%;background:var(--blue);color:#fff;font:700 14px Sora;display:grid;place-items:center}
+</style>
+<section class="band b-how" id="how"><div class="in">
+ <h2>What caching is, and how it works</h2>
+ <p>Think of a shop. The warehouse (database) holds everything but is far away. The shelf behind the counter (cache) holds only the popular items, but you can grab them in a second. Caching works because real traffic is lopsided: a small share of the data gets most of the requests (<b>temporal locality</b>: used recently, used again soon; <b>spatial locality</b>: neighbours of what you used get used next).</p>
+<style>
+.shopw{display:grid;gap:16px;grid-template-columns:minmax(0,7fr) minmax(0,4fr);margin-top:12px}@media(max-width:900px){.shopw{grid-template-columns:1fr}}
+.shopfig{border-radius:18px;overflow:hidden}
+.sky{fill:light-dark(#d9f0ff,#141d3d)}.grd{fill:light-dark(#bfe8c9,#173a2c)}.wall{fill:light-dark(#fff4e0,#2b2447)}.wood{fill:#b07040}.wood2{fill:#6f3f22}
+.sht{font:700 13px "DM Sans",sans-serif;fill:light-dark(#1d2357,#dfe3ff);text-anchor:middle}.shs{font:700 15px Sora,sans-serif;text-anchor:middle}
+.shi{font:700 11px "DM Sans",sans-serif;fill:#fff;text-anchor:middle}.shb{font:700 13px "DM Sans",sans-serif;fill:#1d2357;text-anchor:middle}
+.glowS{filter:drop-shadow(0 0 12px #ffb703)}.pulse{animation:glw .9s}@keyframes glw{50%{filter:drop-shadow(0 0 12px #06d6a0)}}
+#shSteps li{border-radius:10px;transition:background .3s}#shSteps li.on{background:light-dark(#dfeaff,#24305c)}
+.code{background:light-dark(#f5f6fb,#121524);border-radius:14px;padding:12px;font:500 14px "JetBrains Mono",monospace;margin:10px 0 0;white-space:pre}
+.code span{display:block;padding:2px 8px;border-radius:6px;transition:background .3s}.code span.on{background:var(--amber);color:#1d1d1d}
+</style>
+ <div class="card" style="margin-top:20px">
+  <div class="row" style="justify-content:space-between;align-items:flex-start"><div><h3 style="margin-bottom:4px">The corner shop: shelf (cache) vs warehouse (database)</h3><p style="margin:0;color:var(--mute)">Each customer is a request. The shopkeeper follows the exact cache-aside steps on the right.</p></div>
+  <div class="row"><button class="btn c" style="background:var(--blue)" id="shNext">Next customer</button><button class="btn" id="shAuto">Auto-play</button></div></div>
+  <div class="shopw">
+   <div class="fig shopfig"><svg id="shop" viewBox="0 0 900 340" role="img" aria-label="Animated shop with customer, shopkeeper, shelf and warehouse"></svg></div>
+   <div>
+    <ol class="steps" id="shSteps"><li>Customer asks for an item (build a key, e.g. <code>item:milk</code>).</li><li>Check the shelf first (look in the cache).</li><li><b style="color:#0a8f6c">On the shelf: hit.</b> Hand it over in about a second.</li><li><b style="color:var(--pink)">Not there: miss.</b> Walk to the warehouse (query the database).</li><li>Put a copy on the shelf (cache.set with TTL). If the shelf is full, the least recently used item goes back first.</li></ol>
+    <pre class="code" id="shCode"><span>val = cache.get(key)</span><span>if val is None:</span><span>    val = db.query(key)</span><span>    cache.set(key, val, ttl=600)</span><span>return val</span></pre>
+   </div>
+  </div>
+  <div class="row" style="margin-top:12px;gap:16px"><div class="log" id="shLog" style="background:light-dark(#eef4ff,#20264a);flex:1 1 320px"><i style="background:var(--blue)"></i><span>Press “Next customer”.</span></div><b id="shStat">From shelf 0 · From warehouse 0</b></div>
+ </div>
+ <div class="grid" style="margin-top:16px">
+  <div class="card"><h3>Why it is fast: the latency ladder</h3>
+   <div class="ladder" id="ladder"></div>
+   <p style="font-size:14px;color:var(--mute)">Rough typical figures; bar length is on a log scale.</p>
+  </div>
+  <div class="card calc"><h3>Try it: what does hit ratio buy you?</h3>
+   <label>Hit ratio: <span id="vh">90</span>%</label><input type="range" id="rh" min="0" max="100" value="90">
+   <label>Cache lookup: <span id="vc">1</span> ms</label><input type="range" id="rc" min="0.1" max="10" step="0.1" value="1">
+   <label>Database query: <span id="vd">50</span> ms</label><input type="range" id="rd" min="5" max="300" value="50">
+   <p style="margin:14px 0 4px">Average response time</p>
+   <div class="big" id="eff">6 ms</div>
+   <div style="margin-top:10px;font-size:14px">With cache <div class="cmp" id="cw" style="background:var(--blue)"></div>Without cache <div class="cmp" id="cn"></div></div>
+   <p style="font-size:14px;color:var(--mute)" id="load"></p>
+   <p style="font-size:13px;color:var(--mute)">Formula: avg = t<sub>cache</sub> + (1 − hit ratio) × t<sub>db</sub></p>
+  </div>
+ </div>
+ <div class="card" style="margin-top:16px"><h3>Words you will hear</h3>
+  <dl class="terms grid" style="gap:4px 24px">
+   <div><dt>Hit / miss</dt><dd>Found in cache / had to go to the source.</dd><dt>Hit ratio</dt><dd>hits ÷ (hits + misses). Aim for 80–99% on hot data.</dd><dt>TTL</dt><dd>Time to live. The entry expires automatically after it.</dd></div>
+   <div><dt>Eviction</dt><dd>Throwing an entry out because the cache is full.</dd><dt>Invalidation</dt><dd>Removing an entry because the source data changed.</dd><dt>Working set</dt><dd>The data actively used in a time window.</dd></div>
+   <div><dt>Cold / warm cache</dt><dd>Empty after a restart / filled with hot data.</dd><dt>Stale data</dt><dd>Cache holds an old value the DB no longer has.</dd><dt>Where caches live</dt><dd>CPU L1–L3, OS page cache, DNS, browser, CDN, reverse proxy, app memory, Redis/Memcached, DB buffer pool.</dd></div>
+  </dl>
+ </div>
+</div></section>
+
+<style>
+.b-pol{background:light-dark(#fff4dc,#271d0a)}
+.sim{display:grid;gap:16px;grid-template-columns:minmax(0,7fr) minmax(0,5fr)}
+@media(max-width:860px){.sim{grid-template-columns:1fr}}
+.ctrl{display:flex;flex-wrap:wrap;gap:10px;align-items:end}.ctrl label{font-weight:600;font-size:14px;display:grid;gap:4px}
+select,input[type=text]{font:16px "DM Sans",sans-serif;min-height:44px;padding:8px 12px;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--ink)}
+.slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:12px;margin:18px 0}
+.tile{border-radius:16px;min-height:120px;padding:12px;color:#fff;position:relative;display:flex;flex-direction:column;justify-content:space-between}
+.tile b{font:800 38px Sora,sans-serif;line-height:1}.tile small{font-size:12px;opacity:.95;line-height:1.35}
+.tile.empty{background:repeating-linear-gradient(45deg,light-dark(#00000008,#ffffff08) 0 8px,transparent 8px 16px);border:2px dashed var(--line);color:var(--mute)}
+.tile.victim{outline:3px dashed var(--pink);outline-offset:3px}
+.tile.hit{animation:hitp .7s}.tile.new{animation:drop .55s cubic-bezier(.2,1.4,.4,1)}
+@keyframes hitp{0%{box-shadow:0 0 0 0 #06d6a0}40%{box-shadow:0 0 0 10px #06d6a066;transform:scale(1.06)}100%{box-shadow:0 0 0 0 transparent}}
+@keyframes drop{from{transform:translateY(-40px) scale(.6);opacity:0}}
+.tl{display:flex;flex-wrap:wrap;gap:6px}.tl span{min-width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font-weight:700;background:light-dark(#00000010,#ffffff14)}
+.tl .H{background:var(--mint);color:#06281f}.tl .M{background:var(--pink);color:#fff}.tl .cur{outline:3px solid var(--ink)}
+.msg{font-weight:600;min-height:52px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ev{background:var(--pink);color:#fff;border-radius:999px;padding:4px 12px;animation:fly 1.2s forwards}
+@keyframes fly{0%{transform:translateX(0);opacity:1}70%{opacity:1}100%{transform:translateX(40px);opacity:.25}}
+.pc h3{margin-bottom:4px}.pc .tag{display:inline-block;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:700;color:#fff;margin-bottom:8px}
+.pc p{margin:.3em 0;font-size:15px}
+</style>
+<section class="band b-pol" id="policies"><div class="in">
+ <h2>Cache eviction policies: who gets thrown out?</h2>
+ <p>A cache is small, so when it is full and a new item arrives, something must leave. The <b>eviction policy</b> decides what. Run the simulator: pick a policy, then step through the request stream. The dashed outline shows who would be evicted next.</p>
+ <div class="sim" style="margin-top:18px">
+  <div class="card">
+   <div class="ctrl">
+    <label>Policy<select id="pol"><option>LRU</option><option>LFU</option><option>FIFO</option><option>MRU</option><option value="RANDOM">Random</option></select></label>
+    <label>Size<select id="cap"><option>2</option><option>3</option><option selected>4</option><option>5</option></select></label>
+    <label style="flex:1 1 220px">Requests<input type="text" id="seq" value="A B C A D E A B F A C G B A"></label>
+   </div>
+   <div class="slots" id="slots"></div>
+   <div class="msg" id="smsg">Press Step or Play.</div>
+   <div class="row" style="margin:10px 0 16px"><button class="btn c" style="background:var(--orange)" id="sStep">Step</button><button class="btn c" style="background:var(--violet)" id="sPlay">Play</button><button class="btn" id="sReset">Reset</button><span style="font-weight:700" id="sStat"></span></div>
+   <div class="tl" id="tl"></div>
+  </div>
+  <div class="grid" id="polCards" style="grid-template-columns:1fr;align-content:start"></div>
+ </div>
+ <h3 style="margin-top:28px">More policies used in real systems</h3>
+ <div class="grid" id="polMore"></div>
+ <div class="card" style="margin-top:16px"><h3>Redis eviction settings (<code>maxmemory-policy</code>)</h3>
+  <p><code>noeviction</code> (reject writes when full) · <code>allkeys-lru</code> · <code>allkeys-lfu</code> · <code>allkeys-random</code> · <code>volatile-lru</code>, <code>volatile-lfu</code>, <code>volatile-random</code>, <code>volatile-ttl</code> (only keys that have a TTL). Redis uses <b>approximate</b> LRU/LFU by sampling a few keys, which is much cheaper than a perfect ordering. A common default for a pure cache is <code>allkeys-lru</code> or <code>allkeys-lfu</code>.</p></div>
+</div></section>
+
+<style>
+.b-thr{background:light-dark(#ffecf0,#2a1119)}
+.cliff{display:flex;align-items:flex-end;gap:6px;height:240px;padding-top:10px;position:relative;border-bottom:2px solid var(--line)}
+.cliff .col{flex:1;display:flex;gap:2px;align-items:flex-end;height:100%;position:relative}
+.cliff .col i{flex:1;border-radius:6px 6px 0 0;height:0;transition:height 1s cubic-bezier(.2,.8,.2,1)}
+.cliff .cap{position:absolute;top:0;bottom:0;border-left:3px dashed var(--ink);}
+.cliff .cap span{position:absolute;top:0;left:6px;white-space:nowrap;font-weight:700;font-size:13px;background:var(--card);padding:0 4px}
+.xl{display:flex;gap:6px;font-size:12px;color:var(--mute)}.xl span{flex:1;text-align:center}
+.key{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;margin-top:8px}.key i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px}
+</style>
+<section class="band b-thr" id="thrash"><div class="in">
+ <h2>Thrashing: when the cache works against you</h2>
+ <div class="grid">
+  <div><p><b>Cache thrashing</b> happens when the data you are actively using (the working set) is bigger than the cache. Items are evicted just before they are needed again, so almost every request misses. You pay the cost of the cache (lookup, write, eviction) and get nothing back.</p>
+   <p>The classic case: a loop over 4 items with a cache of 3 under LRU. Request A, B, C, D: D evicts A. Then A arrives and evicts B. Then B evicts C… <b>hit ratio 0%</b>, forever.</p>
+   <p>The same idea appears elsewhere: in an operating system, thrashing is constant page swapping between RAM and disk; in a CPU, conflict misses happen when addresses fight over the same cache line.</p>
+   <button class="btn c" style="background:var(--pink)" id="loadThr">Load this into the simulator</button>
+  </div>
+  <div class="card"><h3>The cliff: hit ratio vs working-set size (cache holds 8)</h3>
+   <div class="cliff" id="cliff"></div><div class="xl" id="xl"></div>
+   <div class="key"><span><i style="background:var(--pink)"></i>LRU</span><span><i style="background:var(--blue)"></i>Random</span><span style="color:var(--mute)">Looping access over N items</span></div>
+   <p style="font-size:14px;color:var(--mute)">LRU is perfect until the loop is one item too big, then falls to zero. Random degrades gently, which is why scan-resistant policies matter.</p>
+  </div>
+ </div>
+<style>
+.thst{display:grid;gap:14px;grid-template-columns:minmax(0,1fr) 210px;margin-top:14px}.thst>div:first-child{grid-column:1/-1}@media(max-width:700px){.thst{grid-template-columns:1fr}}
+.thst>div>small{font-weight:700;color:var(--mute)}.thst .tile small{color:#fff}
+.lane{display:flex;gap:6px;overflow:hidden;padding:6px 4px}.lane span{flex:none;width:42px;height:42px;border-radius:10px;display:grid;place-items:center;font:800 18px Sora,sans-serif;color:#fff;animation:ln .5s}
+.lane span:first-child{box-shadow:0 0 0 3px var(--card),0 0 0 6px var(--ink)}@keyframes ln{from{transform:translateX(48px)}}
+.slots.th .tile{min-height:92px}
+.thdb{background:var(--orange);color:#fff;border-radius:16px;padding:14px;display:grid;gap:2px;margin-bottom:10px}.thdb b{font-family:Sora,sans-serif}.thdb.hot{animation:dbp .6s}
+@keyframes dbp{40%{transform:scale(1.06);box-shadow:0 0 0 10px #fb560755}}
+.bin{display:flex;gap:6px;flex-wrap:wrap;min-height:40px;margin-top:6px}.bin span{width:34px;height:34px;border-radius:8px;display:grid;place-items:center;color:#fff;font-weight:800;animation:binin .7s}
+@keyframes binin{from{transform:translateX(-80px) rotate(-40deg);opacity:0}}
+.ctrl input[type=range]{accent-color:var(--pink);height:30px;width:170px}
+.sym{transition:box-shadow .4s}.sym .pill{display:inline-block;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:700;color:#fff;margin-bottom:6px}
+.sym.bad{box-shadow:0 0 0 3px var(--pink)}.sym.bad .pill{background:var(--pink);animation:blink 1s infinite}.sym.ok .pill{background:#0a8f6c}@keyframes blink{50%{opacity:.45}}
+.sym .val{font:800 30px Sora,sans-serif;line-height:1.1}.sym .bar{height:10px;border-radius:6px;background:light-dark(#eceef5,#2a2e44);overflow:hidden;margin:8px 0}.sym .bar i{display:block;height:100%;transition:width .5s,background .5s}
+.sym p,.fx p{font-size:14px;margin:.2em 0;color:var(--mute)}.fx h3{font-size:17px;margin-bottom:4px}
+</style>
+ <div class="card" style="margin-top:22px">
+  <h3>Watch thrashing happen</h3>
+  <p style="margin-top:0">An app loops over the same items again and again (A, B, C, D, A, B…). The cache has fewer slots than the loop, so with LRU each item is thrown out just before it is needed. Change the sliders and watch the symptoms below react.</p>
+  <div class="ctrl">
+   <label>Items in the loop (working set): <b id="thWv">4</b><input type="range" id="thW" min="2" max="8" value="4"></label>
+   <label>Cache slots: <b id="thCv">3</b><input type="range" id="thC" min="2" max="8" value="3"></label>
+   <label>Policy<select id="thP"><option>LRU</option><option value="RANDOM">Random</option></select></label>
+   <button class="btn c" style="background:var(--pink)" id="thPlay">Pause</button>
+  </div>
+  <div class="thst">
+   <div><small>Next requests (left one is being served now)</small><div class="lane" id="thLane"></div></div>
+   <div><small>Cache</small><div class="slots th" id="thSlots" style="margin:6px 0"></div><div class="msg" id="thMsg"></div></div>
+   <div><div class="thdb" id="thDb"><b>Database</b><span id="thDbN">0 reads</span></div><small>Evicted (most recent first)</small><div class="bin" id="thBin"></div></div>
+  </div>
+ </div>
+ <h3 style="margin-top:22px">Symptoms (live, last 16 requests)</h3>
+ <div class="grid" id="thSym"></div>
+ <h3 style="margin-top:22px">Fixes: press one and watch the symptoms clear</h3>
+ <div class="grid" id="thFix"></div>
+</div></section>
+
+<style>
+.b-iss{background:light-dark(#e6fbf3,#0d2520)}
+.race{display:grid;gap:8px;margin-top:12px}
+.ev2{display:grid;grid-template-columns:2.4em 6.5em minmax(0,1fr) 9.5em;gap:10px;align-items:center;padding:10px 12px;border-radius:12px;background:light-dark(#f4f6fb,#20243a);opacity:.18;transition:opacity .4s,transform .4s;transform:translateX(-8px)}
+.ev2.on{opacity:1;transform:none}.ev2 .who{border-radius:999px;padding:3px 10px;color:#fff;font-weight:700;text-align:center;font-size:13px}
+.ev2 .st{font:500 12px "JetBrains Mono",monospace;text-align:right}.ev2.bad{background:var(--pink);color:#fff}.ev2.good{background:var(--mint);color:#06281f}
+@media(max-width:600px){.ev2{grid-template-columns:2em minmax(0,1fr)}.ev2 .who{grid-column:2;justify-self:start}.ev2 .txt{grid-column:2}.ev2 .st{grid-column:2;text-align:left}}
+.iss .hd{margin:-20px -20px 14px;padding:16px 20px;border-radius:18px 18px 0 0;color:#fff}.iss .hd h3{margin:0}
+.iss p{margin:.35em 0;font-size:15px}.iss .fx{font-weight:700}
+</style>
+<section class="band b-iss" id="issues"><div class="in">
+ <h2>Problems with caches, and how to solve them</h2>
+ <p>“There are only two hard things in computer science: cache invalidation and naming things.” Once you have two copies of data, they can disagree. Here is the most famous way it goes wrong.</p>
+<style>.ptc .met div{background:light-dark(#f3f4fa,#23273f)}#pt{width:100%;height:clamp(360px,38vw,480px);display:block}.ptc .tabs button{border-color:var(--mint)}.ptc .tabs button[aria-selected=true]{background:#0a8f6c;border-color:#0a8f6c}
+#ptStory h3{margin-bottom:6px}#ptStory p{margin:.35em 0;font-size:15px}</style>
+ <div class="card ptc" style="margin-bottom:18px">
+  <h3>Problem theatre: watch each problem happen, then apply the fix</h3>
+  <div class="tabs" id="ptTabs" role="tablist"></div>
+  <div class="wrap2">
+   <div><div class="stage" style="padding:6px"><canvas id="pt" role="img" aria-label="Animated cache problem simulation"></canvas></div>
+    <div class="row" style="margin-top:10px"><button class="btn c" id="ptFix" style="background:#0a8f6c">Apply the fix</button><button class="btn" id="ptRestart">Restart</button></div></div>
+   <div style="display:grid;gap:10px;align-content:start">
+    <div id="ptStory"></div>
+    <div class="met"><div><b id="pm1">–</b><small>cache hit ratio</small></div><div><b id="pm2">0%</b><small>database load</small></div><div style="grid-column:1/-1"><b id="pm3" style="color:var(--pink)">0</b><small id="pm3l"></small></div></div>
+   </div>
+  </div>
+ </div>
+ <div class="card"><h3>Watch a consistency bug happen</h3>
+  <p style="margin-top:0">Two requests race on <code>user:7</code>. Thread A is reading, Thread B is updating.</p>
+  <div class="row"><button class="btn c" style="background:var(--pink)" id="rBug">Play the race (bug)</button><button class="btn c" style="background:#0a8f6c" id="rFix">Play with fix (delayed double delete)</button></div>
+  <div class="race" id="race"></div>
+ </div>
+ <h3 style="margin-top:24px">Consistency: the toolbox</h3>
+ <div class="grid">
+  <div class="card"><b>Delete, do not update</b><p>On write, update the DB then <b>delete</b> the cache key. The next read reloads fresh data. Updating the cache directly races more easily.</p></div>
+  <div class="card"><b>TTL as a safety net</b><p>Every key expires. Even if invalidation fails, staleness is bounded by the TTL.</p></div>
+  <div class="card"><b>Write-through</b><p>Write cache and DB in the same operation so they move together (see below).</p></div>
+  <div class="card"><b>Change data capture</b><p>Read the DB’s change log (e.g. Debezium on the binlog/WAL) and invalidate keys from that stream. Reliable, even if the app crashes mid-write.</p></div>
+  <div class="card"><b>Versions and leases</b><p>Store a version with each value and refuse older ones (compare-and-set). Memcache leases at Facebook stop stale sets after a delete.</p></div>
+  <div class="card"><b>Pick your level</b><p>Strong consistency costs latency. Most apps accept <b>eventual consistency</b> for seconds; money and stock counts should read from the DB.</p></div>
+ </div>
+ <h3 style="margin-top:24px">Other classic cache problems</h3>
+ <div class="grid" id="issGrid"></div>
+</div></section>
+
+<style>
+.b-wr{background:light-dark(#f1ebff,#1b1433)}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}.tabs button{font:600 15px "DM Sans";min-height:44px;padding:8px 16px;border-radius:999px;border:2px solid var(--violet);background:transparent;color:var(--ink);cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--violet);color:#fff}
+.wrap2{display:grid;gap:16px;grid-template-columns:minmax(0,7fr) minmax(0,5fr)}@media(max-width:860px){.wrap2{grid-template-columns:1fr}}
+.wfig{background:var(--hero);border-radius:22px;padding:10px}
+.dirty{font:700 13px "JetBrains Mono";fill:#ffb703;opacity:0;transition:opacity .3s}.dirty.on{opacity:1}
+.pros b{display:block;margin-top:8px}.pros ul{margin:4px 0;padding-left:20px}
+</style>
+<section class="band b-wr" id="writes"><div class="in">
+ <h2>Write-through, write-back, write-around (and read patterns)</h2>
+ <p>Reading is easy. The hard question is what happens on a <b>write</b>: do you update the cache, the database, or both, and in what order?</p>
+ <div class="tabs" role="tablist" id="wtabs"></div>
+ <div class="wrap2">
+  <div><div class="fig wfig"><svg id="wsvg" viewBox="0 0 800 250" role="img" aria-label="Write strategy animation"></svg></div>
+   <div class="log" id="wlog" style="background:var(--card);margin-top:10px"><i style="background:var(--violet)"></i><span>Pick a strategy, then press Play.</span></div>
+   <button class="btn c" style="background:var(--violet);margin-top:10px" id="wPlay">Play animation</button></div>
+  <div class="card pros" id="wdesc"></div>
+ </div>
+ <div class="card" style="margin-top:16px"><h3>Side by side</h3>
+  <table class="stack"><thead><tr><th>Strategy</th><th>Write speed</th><th>Consistency</th><th>Risk</th><th>Best for</th></tr></thead><tbody>
+   <tr><td><b>Write-through</b></td><td>Slower (2 writes, sync)</td><td>Strong: cache = DB</td><td>Caches data nobody reads</td><td>Read-heavy data that must be fresh: profiles, config</td></tr>
+   <tr><td><b>Write-back (write-behind)</b></td><td>Fastest (cache only)</td><td>Eventual: DB lags</td><td>Data loss if cache dies before flush</td><td>Write-heavy counters, likes, metrics, CPU caches</td></tr>
+   <tr><td><b>Write-around</b></td><td>DB speed</td><td>Good after invalidation</td><td>First read after write misses</td><td>Data written once, read rarely: logs, uploads</td></tr>
+   <tr><td><b>Cache-aside</b> (read)</td><td>n/a</td><td>Depends on invalidation</td><td>Stale data, first-hit miss</td><td>Most general web apps (Redis + app code)</td></tr>
+   <tr><td><b>Read-through</b></td><td>n/a</td><td>Same as cache-aside</td><td>Needs a cache that knows the DB</td><td>Libraries/providers such as Caffeine loaders, DAX</td></tr>
+   <tr><td><b>Refresh-ahead</b></td><td>n/a</td><td>Fresh for hot keys</td><td>Wasted refreshes if mispredicted</td><td>Hot keys with predictable reads</td></tr>
+  </tbody></table>
+ </div>
+</div></section>
+
+<style>
+.b-pl{background:light-dark(#fff0e6,#29170c)}
+.layers{display:grid;gap:8px}
+.ly{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:12px 16px;border-radius:14px;background:var(--card);border-left:0;position:relative;transition:transform .3s,box-shadow .3s}
+.ly b{font-family:Sora}.ly small{grid-column:1/-1;color:var(--mute)}.ly .ms{font-weight:700;white-space:nowrap}
+.ly.lit{transform:translateX(8px);box-shadow:inset 0 0 0 3px var(--c)}.ly.hitl{background:var(--c);color:#fff}.ly.hitl small{color:#fffd}
+.ly .sw{position:absolute;left:-5px;top:10px;bottom:10px;width:10px;border-radius:6px;background:var(--c)}
+.pr{font-size:20px;font-weight:700;margin-top:12px;min-height:30px}
+</style>
+<section class="band b-pl" id="placement"><div class="in">
+ <h2>Where should the cache live: near the server or near the database?</h2>
+ <div class="wrap2">
+  <div>
+   <p>A request passes many layers, and any of them can cache. The earlier the hit, the faster the answer. Choose where the request gets served, then send it.</p>
+   <div class="row" style="margin-bottom:12px"><label style="font-weight:600">Served by <select id="plSel"></select></label><button class="btn c" style="background:var(--orange)" id="plGo">Send request</button></div>
+   <div class="layers" id="layers"></div><div class="pr" id="plRes"></div>
+  </div>
+  <div class="card"><h3>The short answer</h3>
+   <p><b>Put the application cache close to the app servers</b> (same data center, same availability zone, often the same machine for a small L1 cache). The point of the cache is to avoid the network hop <i>and</i> the database work, so the closer to the code that asks, the more you save.</p>
+   <p>Logically the cache sits <b>in front of</b> the database; physically it sits <b>next to</b> the app.</p>
+   <p>Caches <b>near the DB</b> still exist: the DB’s own buffer pool, read replicas, materialized views. They cut disk I/O but every request still pays the network trip and query parsing.</p>
+   <p>A common production setup is <b>two tiers</b>: a tiny in-process L1 (microseconds, per server) plus a shared Redis L2 (about 1 ms, shared by every server), with the CDN in front for static and public content.</p>
+  </div>
+ </div>
+ <div class="card" style="margin-top:16px">
+ <table class="stack"><thead><tr><th>Placement</th><th>Speed</th><th>Shared?</th><th>Watch out for</th></tr></thead><tbody>
+  <tr><td><b>In-process (local) near server</b></td><td>~100 ns</td><td>No, one copy per server</td><td>Servers disagree; memory duplicated; lost on restart</td></tr>
+  <tr><td><b>Distributed cache near servers</b></td><td>~0.5–1 ms</td><td>Yes</td><td>Network hop; cluster to operate; hot keys</td></tr>
+  <tr><td><b>Near DB (buffer pool, replicas)</b></td><td>~5–50 ms</td><td>Yes</td><td>Still pays network + query cost; replica lag</td></tr>
+  <tr><td><b>CDN / edge near users</b></td><td>~10–30 ms from user</td><td>Per region</td><td>Purging; only for cacheable, mostly public responses</td></tr>
+ </tbody></table></div>
+</div></section>
+
+<style>
+.b-gl{background:light-dark(#e4f7fd,#0b2030)}
+.gfig{background:var(--hero);border-radius:22px;padding:10px}
+.gfig text{font-family:"DM Sans";font-weight:700;text-anchor:middle}
+.fade{transition:opacity .6s}.hid{opacity:0}
+.ring text{font:700 11px "DM Sans";text-anchor:middle}
+.kd{transition:fill .6s}.mv{animation:mv 1.2s ease-out 2}@keyframes mv{50%{r:11}}
+</style>
+<section class="band b-gl" id="global"><div class="in">
+ <h2>Local cache vs global cache</h2>
+ <p>With many app servers, each can keep its <b>own local cache</b>, or all of them can share <b>one global cache</b>. A global cache is a single logical cache layer that every server reads and writes. It may be one node, or a cluster that splits keys across nodes and still behaves as one cache.</p>
+ <div class="wrap2">
+  <div>
+   <div class="tabs"><button aria-selected="true" id="gLocal">Local caches</button><button aria-selected="false" id="gGlobal">Global cache</button><button style="border-color:var(--amber)" id="gUpd">Update price → $12</button></div>
+   <div class="fig gfig"><svg id="gsvg" viewBox="0 0 720 330" role="img" aria-label="Local versus global cache diagram"></svg></div>
+   <div class="log" id="glog" style="background:var(--card);margin-top:10px"><i style="background:var(--sky)"></i><span>Each server has its own cache. Press “Update price”.</span></div>
+  </div>
+  <div class="grid" style="grid-template-columns:1fr;align-content:start">
+   <div class="card"><h3 style="color:var(--sky)">Global cache: pros</h3><p>Every server sees the same value, so no disagreement. Memory is not duplicated. A new server starts warm. One place to invalidate.</p></div>
+   <div class="card"><h3 style="color:var(--pink)">Global cache: cons</h3><p>A network hop on every lookup. It can become a bottleneck or a single point of failure, so it needs replication (Redis Sentinel/Cluster). Hot keys can overload one node.</p></div>
+   <div class="card"><h3>Two flavours</h3><p>1) The cache fetches from the DB itself on a miss (read-through). 2) The app fetches and fills the cache (cache-aside). The second is more common and keeps the cache simple.</p></div>
+  </div>
+ </div>
+ <div class="wrap2" style="margin-top:16px">
+  <div class="card"><h3>Splitting a global cache: consistent hashing</h3>
+   <p>With <code>hash(key) % N</code>, adding one server remaps almost every key, and the cache goes cold at once. <b>Consistent hashing</b> places servers and keys on a ring; a key belongs to the next server clockwise. Adding a server moves only the keys between it and its neighbour, about 1/N of them.</p>
+   <div class="row"><button class="btn c" style="background:var(--sky)" id="ringAdd">Add server C4</button><span id="ringMsg" style="font-weight:700"></span></div>
+  </div>
+  <div class="fig card" style="padding:8px"><svg id="ring" class="ring" viewBox="0 0 320 320" role="img" aria-label="Consistent hash ring"></svg></div>
+ </div>
+</div></section>
+
+<style>
+.b-ch{background:var(--bg)}
+.cs{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}
+.cs .card{border-top:0}.cs h3{display:flex;gap:10px;align-items:center}.cs h3 i{width:14px;height:14px;border-radius:4px;flex:none}
+.cs ul{margin:0;padding-left:18px}.cs li{margin:4px 0}
+</style>
+<section class="band b-ch" id="cheat"><div class="in">
+ <h2>Cheat sheet</h2>
+ <div class="cs">
+  <div class="card"><h3><i style="background:var(--blue)"></i>Cache when</h3><ul><li>Reads far outnumber writes</li><li>Data is expensive to compute or fetch</li><li>A little staleness is acceptable</li><li>Access is skewed toward hot items</li></ul></div>
+  <div class="card"><h3><i style="background:var(--pink)"></i>Do not cache when</h3><ul><li>Data changes on every request</li><li>Every read must be exact (balances, stock at checkout)</li><li>Access is uniformly random over a huge set</li><li>Data is sensitive and shared caches could leak it</li></ul></div>
+  <div class="card"><h3><i style="background:var(--amber)"></i>Defaults that work</h3><ul><li>Cache-aside + delete on write + TTL</li><li>LRU or LFU eviction, <code>allkeys-lfu</code> in Redis</li><li>TTL with random jitter</li><li>Singleflight / lock on miss for hot keys</li></ul></div>
+  <div class="card"><h3><i style="background:var(--mint)"></i>Measure</h3><ul><li>Hit ratio (overall and per key prefix)</li><li>p50/p99 latency, cache and DB</li><li>Evictions per second, memory used</li><li>Hot keys and big keys</li></ul></div>
+  <div class="card"><h3><i style="background:var(--violet)"></i>Interview one-liners</h3><ul><li>Write-through: safe, slower writes</li><li>Write-back: fast writes, can lose data</li><li>Write-around: avoids polluting cache</li><li>Thrashing: working set > cache size</li></ul></div>
+  <div class="card"><h3><i style="background:var(--orange)"></i>Placement</h3><ul><li>Browser → CDN → proxy → app L1 → Redis L2 → DB</li><li>App cache lives next to app servers</li><li>Global cache = one shared logical layer</li><li>Shard it with consistent hashing</li></ul></div>
+ </div>
+</div></section>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let SPEED=.5;
+$('#spd').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;SPEED=+b.dataset.s;$('#spd').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b))});
+const NS='http://www.w3.org/2000/svg';
+const C={blue:'#3a86ff',amber:'#ffb703',pink:'#ff4d6d',mint:'#06d6a0',violet:'#8338ec',orange:'#fb5607',sky:'#00b4d8'};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function mk(tag,attrs,parent){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(parent)parent.appendChild(e);return e}
+const sleep=ms=>new Promise(r=>setTimeout(r,reduce?Math.min(ms,150):ms/SPEED));
+function ctrlPt(a,b,bend){const mx=(a.x+b.x)/2,my=(a.y+b.y)/2,dx=b.x-a.x,dy=b.y-a.y,L=Math.hypot(dx,dy)||1;return{x:mx-dy/L*bend,y:my+dx/L*bend}}
+function buildFlow(svg,nodes,links){
+ svg.innerHTML='';
+ links.forEach(([a,b,bend])=>{const p=ctrlPt(nodes[a],nodes[b],bend||0);mk('path',{d:`M${nodes[a].x},${nodes[a].y} Q${p.x},${p.y} ${nodes[b].x},${nodes[b].y}`,class:'link'},svg)});
+ for(const id in nodes){const n=nodes[id];const g=mk('g',{class:'node','data-id':id},svg);
+  mk('rect',{x:n.x-72,y:n.y-32,width:144,height:64,rx:16,fill:n.color},g);
+  const t=mk('text',{x:n.x,y:n.y-4,class:'nl',fill:n.ink||'#fff'},g);t.textContent=n.label;
+  const s=mk('text',{x:n.x,y:n.y+16,class:'ns',fill:n.ink||'#fff'},g);s.textContent=n.sub;}
+}
+function move(svg,a,b,bend,color,label,dur=720){
+ dur/=SPEED;return new Promise(res=>{
+  if(reduce){res();return}
+  const g=mk('g',{},svg);const c=mk('circle',{r:11,fill:color,stroke:'#fff','stroke-width':3},g);
+  const tx=mk('text',{class:'pl','text-anchor':'middle'},g);tx.textContent=label||'';
+  const p=ctrlPt(a,b,bend||0);const t0=performance.now();
+  function f(now){const t=Math.min(1,(now-t0)/dur);const u=-2*t+2;const e=t<.5?2*t*t:1-u*u/2;
+   const x=(1-e)*(1-e)*a.x+2*(1-e)*e*p.x+e*e*b.x,y=(1-e)*(1-e)*a.y+2*(1-e)*e*p.y+e*e*b.y;
+   c.setAttribute('cx',x);c.setAttribute('cy',y);tx.setAttribute('x',x);tx.setAttribute('y',y-18);
+   if(t<1)requestAnimationFrame(f);else{g.remove();res()}}
+  requestAnimationFrame(f)})}
+function flash(svg,id,cls,ms=900){const g=svg.querySelector(`[data-id="${id}"]`);if(!g)return;g.classList.add(cls,'pop');setTimeout(()=>g.classList.remove(cls,'pop'),ms)}
+function logTo(el,txt,col){el.innerHTML=`<i style="background:${col}"></i><span>${esc(txt)}</span>`}
+
+/* HERO */
+const hs=$('#hero'),hl=$('#hlog');
+const HN={client:{x:90,y:135,label:'Client',sub:'browser / mobile',color:C.blue},app:{x:320,y:135,label:'App server',sub:'your code',color:C.violet},cache:{x:610,y:58,label:'Cache',sub:'Redis · ~1 ms',color:C.mint,ink:'#06281f'},db:{x:610,y:212,label:'Database',sub:'Postgres · ~50 ms',color:C.orange}};
+buildFlow(hs,HN,[['client','app'],['app','cache'],['app','db']]);
+let H=0,M=0,hRun=0,auto=false;
+function hStats(ms){$('#hH').textContent=H;$('#hM').textContent=M;$('#hR').textContent=Math.round(100*H/(H+M))+'%';$('#hL').textContent=ms+' ms'}
+const hm=(a,b,col,lab,txt)=>async()=>{logTo(hl,txt,col);await move(hs,HN[a],HN[b],0,col,lab)};
+async function hero(hit){
+ const my=++hRun;const steps=[hm('client','app',C.blue,'GET /user/7','Client asks the app for user 7.'),hm('app','cache',C.violet,'get user:7','App checks the cache first.')];
+ if(hit)steps.push(async()=>{flash(hs,'cache','hit');logTo(hl,'Cache HIT: the value is on the shelf.',C.mint);await sleep(500)},hm('cache','app',C.mint,'data','Cache returns it in about 1 ms.'),hm('app','client',C.mint,'200 OK','Done in ~2 ms. The database was never touched.'));
+ else steps.push(async()=>{flash(hs,'cache','miss');logTo(hl,'Cache MISS: not on the shelf.',C.pink);await sleep(500)},hm('cache','app',C.pink,'miss','Cache says: not here.'),hm('app','db',C.orange,'SELECT','App goes to the database (slow).'),hm('db','app',C.orange,'row','Database returns the row after ~50 ms.'),hm('app','cache',C.mint,'SET ttl=600','App stores it in the cache for next time.'),hm('app','client',C.blue,'200 OK','Done in ~52 ms. The next request will be a hit.'));
+ for(const s of steps){if(my!==hRun)return;await s()}
+ if(my!==hRun)return;hit?H++:M++;hStats(hit?2:52);
+ if(auto){await sleep(500);if(auto&&my===hRun)hero(Math.random()<.7)}
+}
+$('#bHit').onclick=()=>{auto=false;$('#bAuto').textContent='Auto-play';hero(true)};
+$('#bMiss').onclick=()=>{auto=false;$('#bAuto').textContent='Auto-play';hero(false)};
+$('#bAuto').onclick=()=>{auto=!auto;$('#bAuto').textContent=auto?'Stop':'Auto-play';if(auto)hero(Math.random()<.7);else hRun++};
+
+
+/* SHOP */
+const shp=$('#shop');
+const ITEMS=[['Milk',C.blue,30],['Bread',C.amber,22],['Tea',C.mint,16],['Rice',C.orange,10],['Soap',C.pink,8],['Eggs',C.violet,7],['Jam',C.sky,7]];
+const SX=[318,370,422,474],SY=158,KH={x:280,y:292};
+function txt(p,x,y,str,cls,at={}){const t=mk('text',{x,y,class:cls,...at},p);t.textContent=str;return t}
+function tw(el,x0,y0,x1,y1,dur,bob){return new Promise(res=>{if(reduce){el.setAttribute('transform',`translate(${x1},${y1})`);res();return}
+ const d=dur/SPEED,t0=performance.now();function f(n){const t=Math.min(1,(n-t0)/d),e=t<.5?2*t*t:1-(-2*t+2)*(-2*t+2)/2;
+  const x=x0+(x1-x0)*e,y=y0+(y1-y0)*e-(bob?Math.abs(Math.sin((n-t0)/110))*5:0);el.setAttribute('transform',`translate(${x},${y})`);if(t<1)requestAnimationFrame(f);else res()}requestAnimationFrame(f)})}
+mk('rect',{x:0,y:0,width:900,height:340,class:'sky'},shp);mk('circle',{cx:640,cy:56,r:24,fill:C.amber},shp);
+mk('rect',{x:0,y:296,width:900,height:44,class:'grd'},shp);
+mk('rect',{x:110,y:70,width:400,height:226,class:'wall'},shp);
+for(let i=0;i<10;i++)mk('rect',{x:104+i*41.2,y:52,width:41.2,height:30,fill:i%2?'#fff':C.pink},shp);
+mk('rect',{x:225,y:12,width:170,height:34,rx:9,fill:C.violet},shp);txt(shp,310,35,'Corner Shop','shs',{fill:'#fff'});
+mk('rect',{x:290,y:104,width:210,height:110,rx:6,class:'wood2',id:'shelfBack'},shp);
+mk('rect',{x:290,y:182,width:210,height:10,class:'wood'},shp);txt(shp,395,124,'Shelf = cache (4 slots)','shi');
+mk('rect',{x:140,y:232,width:120,height:64,rx:6,fill:C.blue},shp);mk('rect',{x:134,y:226,width:132,height:12,rx:4,fill:'#2563d9'},shp);txt(shp,200,272,'counter','shs',{fill:'#fff'});
+mk('rect',{x:510,y:290,width:214,height:14,fill:'#5b6178'},shp);for(let x=518;x<715;x+=26)mk('rect',{x,y:296,width:14,height:2,fill:'#fff'},shp);
+txt(shp,617,276,'long trip = slow','sht');
+mk('polygon',{points:'716,120 800,74 884,120',fill:'#3d4a6b'},shp);mk('rect',{x:724,y:120,width:152,height:176,fill:'#6c7a96',id:'wh'},shp);
+mk('rect',{x:776,y:222,width:48,height:74,fill:'#3d4a6b'},shp);
+ITEMS.forEach((it,i)=>mk('rect',{x:736+(i%4)*34,y:134+Math.floor(i/4)*36,width:28,height:28,rx:4,fill:it[1]},shp));
+txt(shp,800,62,'Warehouse = database','sht');
+function mkItem(n,col){const g=mk('g',{},shp);mk('rect',{x:-21,y:-24,width:42,height:48,rx:7,fill:col,stroke:'#fff','stroke-width':2},g);txt(g,0,5,n,'shi');return g}
+function person(col,apron){const g=mk('g',{},shp);mk('rect',{x:-8,y:-20,width:6,height:20,fill:'#2d3142'},g);mk('rect',{x:2,y:-20,width:6,height:20,fill:'#2d3142'},g);
+ mk('rect',{x:-14,y:-56,width:28,height:38,rx:10,fill:col},g);if(apron)mk('rect',{x:-9,y:-48,width:18,height:28,rx:4,fill:apron},g);
+ mk('circle',{cx:0,cy:-68,r:13,fill:'#f2c094'},g);mk('circle',{cx:-4,cy:-70,r:1.8,fill:'#222'},g);mk('circle',{cx:4,cy:-70,r:1.8,fill:'#222'},g);mk('path',{d:'M-4,-63 Q0,-60 4,-63',stroke:'#222',fill:'none','stroke-width':1.5},g);return g}
+const shelf=[null,null,null,null];let shT=0,shBusy=false,shAutoOn=false,shH=0,shM=0;
+['Milk','Bread','Tea'].forEach((n,i)=>{const it=ITEMS.find(x=>x[0]===n);const g=mkItem(n,it[1]);g.setAttribute('transform',`translate(${SX[i]},${SY})`);shelf[i]={n,g,u:i-3}});
+const keeper=person(C.violet,C.mint);keeper.setAttribute('transform',`translate(${KH.x},${KH.y})`);
+function shHl(st,code){[...$('#shSteps').children].forEach((li,i)=>li.classList.toggle('on',i===st));[...$('#shCode').children].forEach((sp,i)=>sp.classList.toggle('on',code.includes(i)))}
+const shLog=(t,c)=>logTo($('#shLog'),t,c);
+async function customer(){if(shBusy)return;shBusy=true;shT++;
+ let r=Math.random()*100,it=ITEMS[0];for(const x of ITEMS){if((r-=x[2])<0){it=x;break}}
+ const cust=person(`hsl(${Math.floor(Math.random()*360)} 70% 55%)`);await tw(cust,-30,300,70,300,1100,1);
+ const bub=mk('g',{},shp);mk('rect',{x:18,y:178,width:116,height:30,rx:12,fill:'#fff',stroke:'#1d2357','stroke-width':2},bub);txt(bub,76,198,it[0]+', please','shb');
+ shHl(0,[]);shLog(`A customer asks for ${it[0]}.`,C.blue);await sleep(1000);
+ shHl(1,[0]);shLog('The shopkeeper checks the shelf first (cache.get).',C.amber);$('#shelfBack').classList.add('glowS');await tw(keeper,KH.x,KH.y,400,KH.y,700,1);await sleep(700);$('#shelfBack').classList.remove('glowS');
+ const idx=shelf.findIndex(x=>x&&x.n===it[0]);let hand;
+ if(idx>=0){shH++;shHl(2,[0,1,4]);shLog(`${it[0]} is on the shelf: HIT. Served in about a second.`,C.mint);shelf[idx].u=shT;shelf[idx].g.classList.add('pulse');setTimeout(()=>shelf[idx]&&shelf[idx].g.classList.remove('pulse'),900);
+  hand=mkItem(it[0],it[1]);await tw(hand,SX[idx],SY,400,KH.y-100,500);await Promise.all([tw(keeper,400,KH.y,KH.x,KH.y,600,1),tw(hand,400,KH.y-100,200,208,700)])}
+ else{shM++;shHl(3,[0,1,2]);shLog(`No ${it[0]} on the shelf: MISS. Off to the warehouse (database query)…`,C.pink);
+  await tw(keeper,400,KH.y,800,KH.y,3000,1);$('#wh').classList.add('glowS');hand=mkItem(it[0],it[1]);hand.setAttribute('transform',`translate(800,${KH.y-100})`);
+  shLog(`Found ${it[0]} in the warehouse. Walking all the way back…`,C.orange);await sleep(500);$('#wh').classList.remove('glowS');
+  await Promise.all([tw(keeper,800,KH.y,400,KH.y,3000,1),tw(hand,800,KH.y-100,400,KH.y-100,3000,1)]);
+  shHl(4,[3]);let free=shelf.indexOf(null);
+  if(free<0){free=0;shelf.forEach((x,i)=>{if(x.u<shelf[free].u)free=i});const old=shelf[free];shLog(`Shelf is full. ${old.n} was used least recently, so it goes back (LRU eviction).`,C.violet);
+   old.g.classList.add('glowS');await sleep(500);await tw(old.g,SX[free],SY,SX[free],-40,1000);old.g.remove()}
+  else shLog(`A copy of ${it[0]} goes on the free shelf slot (cache.set).`,C.violet);
+  const copy=mkItem(it[0],it[1]);await tw(copy,400,KH.y-100,SX[free],SY,900);shelf[free]={n:it[0],g:copy,u:shT};
+  await Promise.all([tw(keeper,400,KH.y,KH.x,KH.y,600,1),tw(hand,400,KH.y-100,200,208,700)])}
+ shHl(-1,[4]);bub.remove();await tw(hand,200,208,96,232,500);
+ shLog(idx>=0?'Done quickly. The warehouse was never visited.':`Done, but slowly. The next ${it[0]} request will be a hit.`,idx>=0?C.mint:C.orange);
+ await Promise.all([tw(cust,70,300,-40,300,1000,1),tw(hand,96,232,-14,232,1000)]);cust.remove();hand.remove();
+ $('#shStat').textContent=`From shelf ${shH} · From warehouse ${shM} · Hit ratio ${Math.round(100*shH/(shH+shM))}%`;
+ shBusy=false;shHl(-1,[]);if(shAutoOn){await sleep(700);if(shAutoOn)customer()}}
+$('#shNext').onclick=customer;$('#shAuto').onclick=()=>{shAutoOn=!shAutoOn;$('#shAuto').textContent=shAutoOn?'Stop':'Auto-play';if(shAutoOn)customer()};
+/* LADDER */
+const lad=[['CPU L1 cache','1 ns',1,C.mint],['CPU L2/L3','10 ns',10,C.sky],['RAM / in-process cache','100 ns',100,C.blue],['Redis in same DC','0.5 ms',5e5,C.violet],['SSD read','100 µs',1e5,C.amber],['DB query (indexed)','5–50 ms',2e7,C.orange],['Cross-continent call','150 ms',1.5e8,C.pink]];
+$('#ladder').innerHTML=lad.map(([n,v,ns,c])=>`<div class="r"><span>${n}</span><div class="bar" data-w="${(Math.log10(ns)+0.5)/9*100}" style="background:${c}"></div><span class="v">${v}</span></div>`).join('');
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.querySelectorAll('[data-w]').forEach(b=>b.style.width=b.dataset.w+'%');io.unobserve(e.target)}}),{threshold:.3});
+io.observe($('#ladder'));
+
+/* CALC */
+function calc(){const h=+$('#rh').value/100,tc=+$('#rc').value,td=+$('#rd').value;$('#vh').textContent=Math.round(h*100);$('#vc').textContent=tc;$('#vd').textContent=td;
+ const e=tc+(1-h)*td;$('#eff').textContent=(e<10?e.toFixed(1):Math.round(e))+' ms';const mx=Math.max(e,td);$('#cw').style.width=e/mx*100+'%';$('#cn').style.width=td/mx*100+'%';
+ $('#load').textContent=`The database now handles ${Math.round((1-h)*100)}% of reads, ${(td/e).toFixed(1)}× faster on average.`}
+['#rh','#rc','#rd'].forEach(s=>$(s).addEventListener('input',calc));calc();
+
+/* SIMULATOR */
+const polInfo={LRU:['Least Recently Used',C.orange,'Evicts the item not used for the longest time.','Great default: recent use predicts future use.','A one-time scan of many items flushes the hot ones.'],
+LFU:['Least Frequently Used',C.violet,'Evicts the item with the fewest hits (ties: least recent).','Keeps long-term favourites, resists scans.','Old popular items linger; new items struggle to stay.'],
+FIFO:['First In, First Out',C.blue,'Evicts the oldest inserted item, ignoring use.','Very cheap, simple queue.','Throws out hot items just because they are old.'],
+MRU:['Most Recently Used',C.pink,'Evicts the item used most recently.','Wins on looping scans larger than the cache.','Terrible for normal hot-item traffic.'],
+RANDOM:['Random',C.sky,'Evicts a random item.','No bookkeeping; no pathological cliff.','Unpredictable; may drop a hot item.']};
+const more=[['TTL expiry',C.mint,'Items expire after a fixed time whether used or not. Controls freshness, not size.'],['LRU-K / 2Q',C.amber,'Items must be seen twice before entering the main cache, so one-off scans cannot pollute it.'],['ARC',C.pink,'Adaptive Replacement Cache balances recency and frequency lists automatically.'],['W-TinyLFU',C.violet,'Used by Caffeine (Java). A frequency sketch decides whether a newcomer deserves a slot. Near-optimal hit ratios.'],['Segmented LRU',C.blue,'Probation and protected segments; items promoted on second hit.'],['Belady (OPT)',C.orange,'Evict the item used furthest in the future. Impossible in practice; the benchmark others are measured against.']];
+$('#polMore').innerHTML=more.map(([n,c,d])=>`<div class="card pc"><span class="tag" style="background:${c}">${n}</span><p>${d}</p></div>`).join('');
+const kc=k=>{let h=0;for(const ch of k)h=(h*31+ch.charCodeAt(0))%360;return `hsl(${(h*47)%360} 75% 48%)`};
+const sim={};
+function polCards(){const p=$('#pol').value;$('#polCards').innerHTML=Object.entries(polInfo).filter(([k])=>k===p).map(([k,[n,c,how,g,b]])=>`<div class="card pc"><span class="tag" style="background:${c}">${k}</span><h3>${n}</h3><p>${how}</p><p><b style="color:#0a8f6c">Good:</b> ${g}</p><p><b style="color:${C.pink}">Weak:</b> ${b}</p></div>`).join('')+`<div class="card pc"><h3>Reading the tiles</h3><p><b>used</b> = last access time, <b>freq</b> = hit count, <b>in</b> = insert time. Time ticks once per request.</p></div>`}
+function victim(){const S=sim.slots;let b=0;const by=f=>S.forEach((s,i)=>{if(f(s,S[b]))b=i});
+ switch(sim.pol){case'LRU':by((a,c)=>a.u<c.u);break;case'MRU':by((a,c)=>a.u>c.u);break;case'FIFO':by((a,c)=>a.ins<c.ins);break;case'LFU':by((a,c)=>a.f<c.f||(a.f===c.f&&a.u<c.u));break;default:b=Math.floor(Math.random()*S.length)}return b}
+function simReset(){sim.seq=$('#seq').value.toUpperCase().split(/[\s,]+/).filter(Boolean).slice(0,40);sim.cap=+$('#cap').value;sim.pol=$('#pol').value;sim.i=0;sim.slots=Array(sim.cap).fill(null);sim.t=0;sim.h=0;sim.m=0;sim.res=[];sim.last=null;stopPlay();polCards();renderSim();$('#smsg').textContent='Press Step or Play.'}
+function simStep(){if(sim.i>=sim.seq.length)return false;const k=sim.seq[sim.i];sim.t++;let idx=sim.slots.findIndex(s=>s&&s.k===k),ev=null,kind;
+ if(idx>=0){const s=sim.slots[idx];s.u=sim.t;s.f++;sim.h++;kind='hit'}else{sim.m++;kind='miss';idx=sim.slots.indexOf(null);if(idx<0){idx=victim();ev=sim.slots[idx].k}sim.slots[idx]={k,ins:sim.t,u:sim.t,f:1}}
+ sim.res.push(kind);sim.last={idx,kind,ev,k};sim.i++;renderSim();
+ const why={LRU:'least recently used',LFU:'least frequently used',FIFO:'oldest inserted',MRU:'most recently used',RANDOM:'picked at random'}[sim.pol];
+ $('#smsg').innerHTML=`<span>Request <b>${esc(k)}</b> → </span>`+(kind==='hit'?`<b style="color:#0a8f6c">HIT</b>`:`<b style="color:${C.pink}">MISS</b>`)+(ev?` <span class="ev">evicted ${esc(ev)} (${why})</span>`:kind==='miss'?' <span>loaded into a free slot</span>':'');
+ return true}
+function renderSim(){const full=sim.slots.every(Boolean)&&sim.pol!=='RANDOM';const v=full?victim():-1;
+ $('#slots').innerHTML=sim.slots.map((s,i)=>{if(!s)return `<div class="tile empty"><b>·</b><small>empty slot</small></div>`;const cls=sim.last&&sim.last.idx===i?(sim.last.kind==='hit'?' hit':' new'):'';
+  return `<div class="tile${cls}${i===v?' victim':''}" style="background:${kc(s.k)}"><b>${esc(s.k)}</b><small>used t${s.u} · freq ${s.f}<br>in t${s.ins}</small></div>`}).join('');
+ $('#tl').innerHTML=sim.seq.map((k,i)=>`<span class="${i<sim.i?(sim.res[i]==='hit'?'H':'M'):''}${i===sim.i?' cur':''}">${esc(k)}</span>`).join('');
+ const n=sim.h+sim.m;$('#sStat').textContent=n?`Hits ${sim.h} · Misses ${sim.m} · Hit ratio ${Math.round(100*sim.h/n)}%`:''}
+let play=null;function stopPlay(){clearInterval(play);play=null;$('#sPlay').textContent='Play'}
+$('#sStep').onclick=()=>{stopPlay();simStep()};
+$('#sPlay').onclick=()=>{if(play){stopPlay();return}if(sim.i>=sim.seq.length)simReset();$('#sPlay').textContent='Pause';play=setInterval(()=>{if(!simStep())stopPlay()},900/SPEED)};
+$('#sReset').onclick=simReset;['#pol','#cap'].forEach(s=>$(s).addEventListener('change',simReset));$('#seq').addEventListener('change',simReset);
+simReset();
+$('#loadThr').onclick=()=>{$('#pol').value='LRU';$('#cap').value='3';$('#seq').value='A B C D A B C D A B C D';simReset();$('#policies').scrollIntoView();setTimeout(()=>$('#sPlay').click(),700)};
+
+/* CLIFF */
+function rng(s){return()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296}}
+function hitRate(w,cap,pol){const r=rng(11);let sl=[],h=0,n=0;for(let c=0;c<40;c++)for(let k=0;k<w;k++){const i=sl.indexOf(k),cnt=c>=5;if(cnt)n++;
+ if(i>=0){if(cnt)h++;if(pol==='LRU'){sl.splice(i,1);sl.push(k)}}else{if(sl.length>=cap){if(pol==='LRU')sl.shift();else sl.splice(Math.floor(r()*sl.length),1)}sl.push(k)}}return h/n}
+const W=[2,3,4,5,6,7,8,9,10,11,12,14,16];
+$('#cliff').innerHTML=W.map(w=>`<div class="col" title="${w} items"><i data-h="${hitRate(w,8,'LRU')*100}" style="background:${C.pink}"></i><i data-h="${hitRate(w,8,'R')*100}" style="background:${C.blue}"></i></div>`).join('')+`<div class="cap" style="left:${(W.indexOf(8)+1)/W.length*100}%"><span>cache = 8</span></div>`;
+$('#xl').innerHTML=W.map(w=>`<span>${w}</span>`).join('');
+const io2=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.querySelectorAll('[data-h]').forEach(b=>b.style.height=Math.max(1,b.dataset.h)+'%');io2.unobserve(e.target)}}),{threshold:.3});io2.observe($('#cliff'));
+
+
+/* THRASH DEMO */
+const TH={w:4,c:3,p:'LRU',i:0,t:0,slots:[],hist:[],db:0,run:true,vis:false,last:null};const LET='ABCDEFGH';
+const SYM=[['Hit ratio collapses','Share of requests answered by the cache.',m=>m.hit,v=>v<30,v=>v+'%',v=>v],
+['Evictions on almost every request','Items thrown out per request. Churn with no benefit.',m=>m.ev,v=>v>50,v=>v+'%',v=>v],
+['Database load climbs','Share of requests that fall through to the DB.',m=>100-m.hit,v=>v>70,v=>v+'%',v=>v],
+['Latency goes up','Average response time (1 ms hit, 50 ms miss).',m=>Math.round(1+(100-m.hit)/100*50),v=>v>35,v=>v+' ms',v=>v*2]];
+$('#thSym').innerHTML=SYM.map((x,i)=>`<div class="card sym" id="sym${i}"><span class="pill">–</span><h3 style="font-size:17px;margin-bottom:2px">${x[0]}</h3><div class="val">–</div><div class="bar"><i></i></div><p>${x[1]}</p></div>`).join('');
+const FIX=[['Grow the cache',C.blue,'Give the cache more slots than the working set.',()=>{$('#thC').value=Math.min(8,+$('#thW').value+1)}],
+['Shrink the working set',C.mint,'Cache only hot items (admission control) or split workloads into separate caches.',()=>{$('#thW').value=Math.max(2,+$('#thC').value-1)}],
+['Change the policy',C.violet,'LRU fails on loops. Random, ARC or 2Q keep part of the loop cached.',()=>{$('#thP').value='RANDOM'}],
+['Back to thrashing',C.pink,'Loop of 4 items, 3 slots, LRU.',()=>{$('#thW').value=4;$('#thC').value=3;$('#thP').value='LRU'}]];
+$('#thFix').innerHTML=FIX.map((f,i)=>`<div class="card fx"><h3 style="color:${f[1]}">${f[0]}</h3><p>${f[2]}</p><button class="btn c" style="background:${f[1]};margin-top:8px" data-f="${i}">${i===3?'Reset':'Apply fix'}</button></div>`).join('');
+$('#thFix').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;FIX[+b.dataset.f][3]();thReset();$('#thrash').querySelector('.thst').scrollIntoView({block:'center'})});
+function thReset(){TH.w=+$('#thW').value;TH.c=+$('#thC').value;TH.p=$('#thP').value;$('#thWv').textContent=TH.w;$('#thCv').textContent=TH.c;
+ TH.slots=Array(TH.c).fill(null);TH.hist=[];TH.i=0;TH.db=0;TH.last=null;$('#thBin').innerHTML='';$('#thMsg').textContent='';thRender()}
+function thStep(){const k=LET[TH.i%TH.w];TH.t++;TH.i++;let idx=TH.slots.findIndex(x=>x&&x.k===k),ev=null;const hit=idx>=0;
+ if(hit)TH.slots[idx].u=TH.t;else{TH.db++;idx=TH.slots.indexOf(null);if(idx<0){if(TH.p==='LRU'){idx=0;TH.slots.forEach((x,i)=>{if(x.u<TH.slots[idx].u)idx=i})}else idx=Math.floor(Math.random()*TH.c);ev=TH.slots[idx].k}TH.slots[idx]={k,u:TH.t}}
+ TH.hist.push({hit,ev:!!ev});if(TH.hist.length>16)TH.hist.shift();TH.last={idx,hit};
+ $('#thMsg').innerHTML=`Request <b>${k}</b> → `+(hit?'<b style="color:#0a8f6c">HIT</b>':`<b style="color:${C.pink}">MISS</b>`)+(ev?` <span class="ev">evicted ${ev}</span>`:'');
+ if(ev){const sp=document.createElement('span');sp.textContent=ev;sp.style.background=kc(ev);$('#thBin').prepend(sp);while($('#thBin').children.length>6)$('#thBin').lastChild.remove()}
+ if(!hit){const d=$('#thDb');d.classList.remove('hot');void d.offsetWidth;d.classList.add('hot')}
+ thRender()}
+function thRender(){$('#thSlots').innerHTML=TH.slots.map((x,i)=>x?`<div class="tile${TH.last&&TH.last.idx===i?(TH.last.hit?' hit':' new'):''}" style="background:${kc(x.k)}"><b>${x.k}</b><small>used t${x.u}</small></div>`:`<div class="tile empty"><b>·</b><small>empty</small></div>`).join('');
+ $('#thLane').innerHTML=Array.from({length:12},(_,j)=>{const k=LET[(TH.i+j)%TH.w];return `<span style="background:${kc(k)}">${k}</span>`}).join('');
+ $('#thDbN').textContent=TH.db+' reads';const n=TH.hist.length;
+ const m={hit:n?Math.round(100*TH.hist.filter(h=>h.hit).length/n):100,ev:n?Math.round(100*TH.hist.filter(h=>h.ev).length/n):0};
+ SYM.forEach((x,i)=>{const el=$('#sym'+i),v=x[2](m),bad=n>=TH.w&&x[3](v);el.classList.toggle('bad',bad);el.classList.toggle('ok',!bad);
+  el.querySelector('.pill').textContent=bad?'Thrashing!':'Healthy';el.querySelector('.val').textContent=x[4](v);el.querySelector('.val').style.color=bad?C.pink:'#0a8f6c';
+  const bi=el.querySelector('.bar i');bi.style.width=Math.min(100,x[5](v))+'%';bi.style.background=bad?C.pink:C.mint})}
+['#thW','#thC','#thP'].forEach(q=>$(q).addEventListener('input',thReset));
+$('#thPlay').onclick=()=>{TH.run=!TH.run;$('#thPlay').textContent=TH.run?'Pause':'Play'};
+const ioTh=new IntersectionObserver(es=>{TH.vis=es[0].isIntersecting},{threshold:.1});ioTh.observe($('#thrash'));
+(function thTick(){if(TH.run&&TH.vis)thStep();setTimeout(thTick,1100/SPEED)})();
+thReset();
+/* RACE */
+const who={A:['Thread A',C.blue],B:['Thread B',C.violet],R:['Reader',C.sky],X:['Result','#444']};
+const base=[['A','GET user:7 → cache MISS','cache: — db: v1'],['A','SELECT from DB → gets v1 (old)','cache: — db: v1'],['B','UPDATE DB to v2','cache: — db: v2'],['B','DELETE cache user:7','cache: — db: v2'],['A','SET cache user:7 = v1 (it was slow)','cache: v1 db: v2']];
+const bug=[...base,['R','GET user:7 → HIT, returns v1','cache: v1 db: v2'],['X','Stale! Wrong until the TTL expires.','',' bad']];
+const fix=[...base,['B','~500 ms later: DELETE user:7 again','cache: — db: v2'],['R','GET user:7 → MISS, loads v2','cache: v2 db: v2'],['X','Consistent. Also: versioned SETs, leases, CDC invalidation.','',' good']];
+let rRun=0;async function race(list){const my=++rRun;$('#race').innerHTML=list.map(([w,t,s,c],i)=>`<div class="ev2${c||''}"><b>t${i+1}</b><span class="who" style="background:${who[w][1]}">${who[w][0]}</span><span class="txt">${esc(t)}</span><span class="st">${esc(s)}</span></div>`).join('');
+ for(const el of $('#race').children){if(my!==rRun)return;await sleep(850);el.classList.add('on')}}
+$('#rBug').onclick=()=>race(bug);$('#rFix').onclick=()=>race(fix);
+$('#race').innerHTML=bug.map(([w,t,s,c],i)=>`<div class="ev2${c||''}"><b>t${i+1}</b><span class="who" style="background:${who[w][1]}">${who[w][0]}</span><span class="txt">${esc(t)}</span><span class="st">${esc(s)}</span></div>`).join('');
+
+const iss=[['Cache stampede (thundering herd)',C.pink,'A hot key expires and thousands of requests miss at the same moment, all hitting the DB.','Lock or “singleflight” so only one request rebuilds; serve the stale value meanwhile; refresh early before expiry (probabilistic early expiration).'],
+['Cache penetration',C.orange,'Requests for keys that do not exist (often attacks) always miss and always reach the DB.','Cache the “not found” result with a short TTL; put a Bloom filter in front to reject impossible keys; validate input.'],
+['Cache avalanche',C.violet,'Many keys expire together, or the cache node dies, and the whole load falls on the DB.','Add random jitter to TTLs; replicate the cache (Redis Sentinel/Cluster); circuit breakers and rate limits on the DB; warm up before going live.'],
+['Hot key',C.amber,'One key (a celebrity post, a flash sale) gets so much traffic that its cache node melts.','Local L1 cache for that key; replicate it under several keys (key#1..key#N) and pick one at random; read replicas.'],
+['Big key',C.blue,'A multi-MB value blocks the network and the single-threaded Redis event loop.','Split into smaller keys or hashes; compress; paginate; store blobs in object storage, cache only metadata.'],
+['Cold start',C.sky,'After a deploy or restart the cache is empty and the DB gets every request.','Pre-warm with the top keys; roll out gradually; keep a persistent or replicated cache.'],
+['Cache pollution',C.mint,'Rarely used data fills the cache and pushes out hot items.','Admission policies (cache on second hit), LFU or W-TinyLFU, do not cache scans and reports.'],
+['Dual-write failure',C.pink,'DB write succeeds but the cache delete fails (or the reverse), leaving them out of sync.','Retry from a queue; drive invalidation from the DB change log (CDC); always keep a TTL.']];
+$('#issGrid').innerHTML=iss.map(([n,c,p,f])=>`<div class="card iss"><div class="hd" style="background:${c}"><h3>${n}</h3></div><p><b>Problem:</b> ${p}</p><p><span class="fx">Fix:</span> ${f}</p></div>`).join('');
+
+
+/* PROBLEM THEATRE */
+const pc=$('#pt'),px=pc.getContext('2d');let PWd=0,PHt=0,ptLast=0;
+const roPT=new ResizeObserver(()=>{const d=devicePixelRatio||1;PWd=pc.clientWidth;PHt=pc.clientHeight;pc.width=PWd*d;pc.height=PHt*d;px.setTransform(d,0,0,d,0,0)});roPT.observe(pc);
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const TL=(k,rx,ry,o={})=>({k,rx,ry,present:true,loading:false,ttl:o.ttlMax||0,val:10,...o});
+const PG={u:i=>({x:PWd*.07,y:PHt*(.12+i*.108)}),gate:()=>({x:PWd*.27,y:PHt*.5}),cache:()=>({x:PWd*.52,y:PHt*.55,w:PWd*.4,h:PHt*.72}),db:()=>({x:PWd*.87,y:PHt*.66}),admin:()=>({x:PWd*.87,y:PHt*.16})};
+const tpos=T=>{const c=PG.cache();return{x:c.x-c.w/2+c.w*T.rx,y:c.y-c.h/2+c.h*T.ry}};
+const PS={
+ stampede:{t:'Cache stampede',c:C.pink,rate:6,lock:1,m3:'timed-out requests',
+  p:'Almost everyone wants <code>product:42</code>. When its TTL hits zero, every request in that moment misses and they all rush to the database together (thundering herd).',
+  f:'Lock / singleflight: the first miss rebuilds the key, the others wait a moment (amber dots) and then read the fresh value. Only one database query per expiry.',
+  w:'The countdown on product:42. At zero, a wave of orange dots crashes into the database.',
+  tiles:()=>[TL('product:42',.5,.24,{ttlMax:8,hot:1}),TL('p:7',.2,.72),TL('p:13',.5,.72),TL('p:21',.8,.72)],
+  key:()=>Math.random()<.78?'product:42':pick(['p:7','p:13','p:21'])},
+ penetration:{t:'Cache penetration',c:C.orange,rate:10,gate:1,m3:'bogus lookups reaching the DB',
+  p:'Bots ask for IDs that do not exist (<code>user:-381</code>). The cache can never hold them, so every one falls through to the database, which answers “not found” again and again.',
+  f:'A Bloom filter in front knows every ID that exists and rejects impossible keys instantly. Caching the “not found” answer for a short TTL also helps.',
+  w:'The red bot users. Their requests sail past the cache straight into the database.',
+  tiles:()=>[1,2,3,4,5,6].map((n,i)=>TL('user:'+n,.2+.3*(i%3),.3+.42*Math.floor(i/3))),
+  key:u=>u>=6?'user:-'+Math.floor(Math.random()*900+10):'user:'+(1+Math.floor(Math.random()*6))},
+ avalanche:{t:'Cache avalanche',c:C.violet,rate:7,m3:'timed-out requests',
+  p:'All 8 keys were loaded together with the same 9-second TTL, so they all expire at the same moment and the whole load lands on the database at once.',
+  f:'Add random jitter to every TTL (9 s ± 40%). Keys now expire at different times and the database sees a gentle trickle. Replicating the cache prevents the other cause: a cache node dying.',
+  w:'All the TTL bars draining together, then a flood of orange.',
+  tiles:()=>Array.from({length:8},(_,i)=>TL('k'+(i+1),.14+.24*(i%4),.3+.42*Math.floor(i/4),{ttlMax:9})),
+  key:()=>'k'+(1+Math.floor(Math.random()*8))},
+ hotkey:{t:'Hot key',c:C.amber,rate:8,shards:1,m3:'slow or failed answers',
+  p:'A celebrity post lives on one cache shard. Every request for it queues on that one machine, which overloads while the other shards sit idle.',
+  f:'Copy the hot key to every shard (post:1#0, #1, #2) and pick one at random, or keep it in each app server’s local memory. The load spreads evenly.',
+  w:'Shard 2 turning red and the amber queue piling up on it.',
+  tiles:()=>[TL('a:9',.3,.2,{shard:0}),TL('post:1',.3,.5,{shard:1,hot:1}),TL('b:4',.3,.8,{shard:2})],
+  key:()=>Math.random()<.85?(PT.fix?pick(['post:1','post:1#0','post:1#2']):'post:1'):pick(['a:9','b:4'])},
+ stale:{t:'Stale data',c:C.sky,rate:3,admin:1,m3:'stale answers (old price)',
+  p:'An admin changes the price in the database, but the cache keeps the old price until its 14-second TTL runs out. Customers are shown the wrong price.',
+  f:'Delete on write: right after updating the database, the app deletes the cache key (pink DEL dot). The next read misses and loads the new price.',
+  w:'Dots coming back with the old price in pink after each admin update.',
+  tiles:()=>[TL('price',.5,.5,{ttlMax:14})],key:()=>'price'}};
+const PT={k:'stampede',fix:false,t:0,acc:0,reqs:[],db:0,dbVal:10,done:[],tiles:[],sh:[0,0,0],us:Array.from({length:8},()=>({s:0,until:0})),banner:'',bUntil:0,nextAdm:4,vis:false,sampleT:0};
+const PCAP=4;
+const PL=(a,b,d,col,h={})=>({a,b,d,col,e:0,...h});
+const PWt=(a,d,col,h={})=>({a,b:a,d,col,e:0,wait:1,jx:(Math.random()-.5)*34,jy:(Math.random()-.5)*16,...h});
+function padv(r,dt){let rem=dt;while(rem>0&&r.i<r.legs.length){const g=r.legs[r.i];if(!g.st){g.st=1;g.start&&g.start(r,g)}
+ if(g.until){if(g.until()){g.end&&g.end(r,g);r.i++;continue}g.e+=rem;break}
+ const need=g.d-g.e;if(rem>=need){g.e=g.d;rem-=need;g.end&&g.end(r,g);r.i++}else{g.e+=rem;rem=0}}return r.i>=r.legs.length}
+function pfin(r,kind){if(r.u<0)return;PT.done.push({t:PT.t,kind});PT.us[r.u]={s:['hit','miss'].includes(kind)?2:3,until:PT.t+1.2}}
+function ptSpawn(){const sc=PS[PT.k];const u=sc.gate?(Math.random()<.55?6+Math.floor(Math.random()*2):Math.floor(Math.random()*6)):Math.floor(Math.random()*8);
+ const key=sc.key(u),T=PT.tiles.find(x=>x.k===key),U=()=>PG.u(u),tgt=T?()=>tpos(T):()=>{const c=PG.cache();return{x:c.x-c.w/2+14,y:c.y}};
+ const r={u,key,legs:[],i:0};PT.us[u]={s:1,until:1e9};
+ if(sc.gate&&PT.fix){const bad=key.startsWith('user:-');r.legs.push(PL(U,PG.gate,1000,bad?C.pink:C.blue,{lab:bad?key:''}));
+  if(bad){r.legs.push(PWt(PG.gate,500,C.pink,{lab:'✕'}),PL(PG.gate,U,1000,C.pink,{end:q=>pfin(q,'blocked')}));PT.reqs.push(r);return}
+  r.legs.push(PL(PG.gate,tgt,1000,C.blue,{end:q=>parrive(q,T,tgt)}))}
+ else r.legs.push(PL(U,tgt,1500,u>=6&&sc.gate?C.pink:C.blue,{lab:u>=6&&sc.gate&&Math.random()<.4?key:'',end:q=>parrive(q,T,tgt)}));
+ PT.reqs.push(r)}
+function parrive(r,T,tgt){const sc=PS[PT.k],U=()=>PG.u(r.u);
+ if(T&&T.present){
+  if(sc.shards){r.legs.push(PWt(tgt,300,C.amber,{start:(q,g)=>{const s=T.shard;PT.sh[s]++;g.d=Math.min(3000,280+Math.max(0,PT.sh[s]-2)*260);q.slow=g.d>1200;q.err=g.d>=3000},end:()=>{PT.sh[T.shard]--}}),
+    PL(tgt,U,1500,C.mint,{start:(q,g)=>{if(q.err||q.slow)g.col=C.pink},end:q=>pfin(q,q.err||q.slow?'slow':'hit')}));return}
+  const stale=sc.admin&&T.val!==PT.dbVal;r.legs.push(PL(tgt,U,1500,stale?C.pink:C.mint,{lab:sc.admin?'$'+T.val:'',end:q=>pfin(q,stale?'stale':'hit')}));return}
+ if(T&&PT.fix&&sc.lock&&T.loading){r.legs.push(PWt(tgt,0,C.amber,{until:()=>T.present}),PL(tgt,U,1500,C.mint,{end:q=>pfin(q,'hit')}));return}
+ if(T&&PT.fix&&sc.lock)T.loading=true;
+ r.legs.push(PL(tgt,PG.db,1100,C.orange),
+  PWt(PG.db,800,C.orange,{start:(q,g)=>{PT.db++;const o=Math.max(0,PT.db-PCAP)/PCAP;g.d=Math.min(2600,800*(1+o*2));q.err=o>1.1},end:()=>{PT.db--}}),
+  PL(PG.db,tgt,1100,C.orange,{start:(q,g)=>{if(q.err)g.col=C.pink;if(!T){g.col=C.pink;g.lab='null'}},end:q=>{if(T){T.loading=false;if(!q.err){T.present=true;T.val=PT.dbVal;if(T.ttlMax)T.ttl=PT.k==='avalanche'&&PT.fix?T.ttlMax*(.6+Math.random()*.8):T.ttlMax}}}}),
+  PL(tgt,U,1500,C.mint,{start:(q,g)=>{if(q.err||!T)g.col=C.pink;if(sc.admin&&!q.err)g.lab='$'+PT.dbVal},end:q=>pfin(q,q.err?'err':T?'miss':'null')}))}
+function ptAdmin(){const v=PT.dbVal+1,T=PT.tiles[0];
+ PT.reqs.push({u:-1,i:0,legs:[PL(PG.admin,PG.db,1400,C.amber,{lab:'UPDATE $'+v,end:()=>{PT.dbVal=v;PT.banner='Price changed to $'+v+' in the database';PT.bUntil=PT.t+2.5;
+  if(PT.fix)PT.reqs.push({u:-1,i:0,legs:[PL(PG.admin,()=>tpos(T),1300,C.pink,{lab:'DEL price',end:()=>{T.present=false}})]})}})]})}
+function ptSet(k){PT.k=k;PT.fix=false;ptRestart();$('#ptTabs').querySelectorAll('button').forEach(b=>b.setAttribute('aria-selected',b.dataset.k===k));
+ const sc=PS[k];$('#ptStory').innerHTML=`<h3 style="color:${sc.c}">${sc.t}</h3><p><b>Problem:</b> ${sc.p}</p><p><b>Fix:</b> ${sc.f}</p><p><b>Watch:</b> ${sc.w}</p>`;$('#pm3l').textContent=sc.m3+' (last 8 s)';ptFixBtn()}
+function ptRestart(){Object.assign(PT,{t:0,acc:0,reqs:[],db:0,dbVal:10,done:[],sh:[0,0,0],banner:'',bUntil:0,nextAdm:4});PT.tiles=PS[PT.k].tiles();ptApplyFix()}
+function ptApplyFix(){if(PT.k==='hotkey'){PT.tiles=PT.tiles.filter(x=>!x.k.includes('#'));if(PT.fix)PT.tiles.push(TL('post:1#0',.72,.2,{shard:0,hot:1}),TL('post:1#2',.72,.8,{shard:2,hot:1}))}
+ if(PT.k==='avalanche'&&PT.fix)PT.tiles.forEach(x=>{if(x.present)x.ttl=x.ttlMax*(.3+Math.random()*.9)})}
+function ptFixBtn(){$('#ptFix').textContent=PT.fix?'Remove the fix':'Apply the fix';$('#ptFix').style.background=PT.fix?C.pink:'#0a8f6c'}
+$('#ptTabs').innerHTML=Object.entries(PS).map(([k,v])=>`<button role="tab" data-k="${k}">${v.t}</button>`).join('');
+$('#ptTabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)ptSet(b.dataset.k)});
+$('#ptFix').onclick=()=>{PT.fix=!PT.fix;ptApplyFix();ptFixBtn();PT.banner=PT.fix?'Fix applied':'Fix removed';PT.bUntil=PT.t+1.5};
+$('#ptRestart').onclick=ptRestart;
+const ioPT=new IntersectionObserver(es=>{PT.vis=es[0].isIntersecting},{threshold:.05});ioPT.observe(pc);
+function prr(x,y,w,h,r){px.beginPath();if(px.roundRect)px.roundRect(x,y,w,h,r);else px.rect(x,y,w,h)}
+function pbox(p,w,h,fill,t1,t2,ink){prr(p.x-w/2,p.y-h/2,w,h,12);px.fillStyle=fill;px.fill();px.fillStyle=ink||'#fff';px.textAlign='center';px.font=`700 ${PWd<520?11:14}px Sora,sans-serif`;px.fillText(t1,p.x,p.y+(t2?-3:5));if(t2){px.font=`600 ${PWd<520?10:12}px DM Sans,sans-serif`;px.fillText(t2,p.x,p.y+14)}}
+function ppos(g){const a=typeof g.a==='function'?g.a():g.a,b=typeof g.b==='function'?g.b():g.b;if(g.wait)return{x:a.x+g.jx,y:a.y+g.jy};const t=g.until?1:(g.d?g.e/g.d:1),e=t<.5?2*t*t:1-(-2*t+2)*(-2*t+2)/2;return{x:a.x+(b.x-a.x)*e,y:a.y+(b.y-a.y)*e}}
+function ptDraw(now){const sc=PS[PT.k],nar=PWd<520;px.clearRect(0,0,PWd,PHt);const c=PG.cache(),D=PG.db();
+ px.strokeStyle='rgba(255,255,255,.16)';px.lineWidth=2;px.setLineDash([5,7]);px.lineDashOffset=-now/40;
+ const ln=(a,b)=>{px.beginPath();px.moveTo(a.x,a.y);px.lineTo(b.x,b.y);px.stroke()};ln({x:PWd*.12,y:c.y},{x:c.x-c.w/2,y:c.y});ln({x:c.x+c.w/2,y:c.y},D);if(sc.admin)ln(PG.admin(),D);px.setLineDash([]);
+ px.textAlign='center';px.fillStyle='#ffffffcc';px.font=`700 ${nar?11:13}px Sora,sans-serif`;px.fillText('Users',PWd*.07,PHt*.06);
+ for(let i=0;i<8;i++){const p=PG.u(i),bot=sc.gate&&i>=6,st=PT.us[i].s,r=nar?5:7;px.fillStyle=bot?C.pink:st===2?C.mint:st===3?C.pink:st===1?'#9fb6ff':'#ffffff55';
+  px.beginPath();px.arc(p.x,p.y-r,r,0,7);px.fill();px.beginPath();px.arc(p.x,p.y+r*1.9,r*1.5,Math.PI,0);px.fill();
+  if(bot){px.font='700 11px DM Sans';px.fillText('bot',p.x+r*3.2,p.y+2)}}
+ if(sc.gate&&PT.fix)pbox(PG.gate(),nar?58:96,PHt*.5,C.sky,'Bloom','filter','#06222b');
+ px.fillStyle='#ffffff12';px.strokeStyle='#ffffff40';prr(c.x-c.w/2,c.y-c.h/2,c.w,c.h,16);px.fill();px.stroke();
+ px.fillStyle='#ffffffcc';px.font=`700 ${nar?11:13}px Sora,sans-serif`;px.fillText(sc.shards?'Cache cluster (3 shards)':'Cache',c.x,c.y-c.h/2-8);
+ if(sc.shards)for(let s=0;s<3;s++){const y=c.y-c.h/2+c.h*(.2+.3*s),h=Math.min(1,PT.sh[s]/7);px.fillStyle=mix('2a6f62','ff4d6d',h);prr(c.x-c.w*.46,y-c.h*.13,c.w*.92,c.h*.26,10);px.fill();
+  px.fillStyle='#ffffffcc';px.font='600 11px DM Sans';px.textAlign='left';px.fillText('Shard '+(s+1)+(h>.5?'  OVERLOADED':''),c.x-c.w*.44,y-c.h*.13+13);px.textAlign='center'}
+ const tw2=Math.min(nar?80:130,c.w*({avalanche:.21,stampede:.27,penetration:.27}[PT.k]||.36)),th2=nar?30:38;
+ PT.tiles.forEach(T=>{const p=tpos(T);if(T.present){prr(p.x-tw2/2,p.y-th2/2,tw2,th2,9);px.fillStyle=T.hot?C.amber:C.mint;px.fill()}
+  else{px.setLineDash([4,4]);px.strokeStyle='#ffffff88';prr(p.x-tw2/2,p.y-th2/2,tw2,th2,9);px.stroke();px.setLineDash([])}
+  px.fillStyle=T.present?'#10202a':'#ffffffaa';px.font=`700 ${nar?9:12}px DM Sans,sans-serif`;px.fillText(T.k+(sc.admin&&T.present?'  $'+T.val:''),p.x,p.y+(T.present?4:-1));
+  if(!T.present){px.font='600 10px DM Sans';px.fillText(T.loading?'rebuilding…':'expired',p.x,p.y+12)}
+  if(T.ttlMax&&T.present){const f=Math.max(0,T.ttl/T.ttlMax);px.fillStyle='#ffffff30';prr(p.x-tw2/2,p.y+th2/2+4,tw2,5,3);px.fill();px.fillStyle=f<.25?C.pink:'#fff';prr(p.x-tw2/2,p.y+th2/2+4,tw2*f,5,3);px.fill();
+   if(T.hot||sc.admin){px.fillStyle='#fff';px.font='700 11px DM Sans';px.fillText('TTL '+Math.ceil(T.ttl)+'s',p.x,p.y+th2/2+22)}}});
+ const load=PT.db/PCAP,dc=load<.6?C.mint:load<1?C.amber:C.pink,dw=nar?70:120,shake=load>1?Math.sin(now/28)*Math.min(5,(load-1)*4+1.5):0;
+ pbox({x:D.x+shake,y:D.y},dw,nar?48:60,dc,'Database',sc.admin?'price $'+PT.dbVal:Math.round(load*100)+'% load',load<1?'#1a1a1a':'#fff');
+ px.fillStyle='#ffffff22';prr(D.x-dw/2,D.y+(nar?30:38),dw,7,4);px.fill();px.fillStyle=dc;prr(D.x-dw/2,D.y+(nar?30:38),dw*Math.min(1,load/2.5),7,4);px.fill();
+ if(sc.admin)pbox(PG.admin(),nar?64:96,40,C.amber,'Admin','','#2a1f00');
+ for(const r of PT.reqs){const g=r.legs[r.i];if(!g)continue;const p=ppos(g),rad=g.wait?4+Math.sin(now/120+g.jx)*1.2:6;px.fillStyle=g.col;px.beginPath();px.arc(p.x,p.y,rad,0,7);px.fill();
+  if(!g.wait){px.strokeStyle='#ffffffaa';px.lineWidth=1.5;px.stroke()}
+  if(g.lab){px.font='700 11px JetBrains Mono,monospace';px.lineWidth=3;px.strokeStyle='#1d2357';px.strokeText(g.lab,p.x,p.y-11);px.fillStyle=g.col===C.mint?'#b8ffe9':'#fff';px.fillText(g.lab,p.x,p.y-11)}}
+ if(PT.banner&&PT.bUntil>PT.t){px.font=`700 ${nar?12:15}px Sora,sans-serif`;const w=px.measureText(PT.banner).width+28;px.fillStyle=C.amber;prr(PWd/2-w/2,8,w,30,15);px.fill();px.fillStyle='#2a1f00';px.fillText(PT.banner,PWd/2,28)}}
+function ptSample(){const w=PT.done.filter(d=>PT.t-d.t<8),n=w.filter(d=>d.kind!=='blocked').length;
+ $('#pm1').textContent=n?Math.round(100*w.filter(d=>d.kind==='hit'||d.kind==='stale'||d.kind==='slow').length/n)+'%':'–';
+ const l=Math.round(PT.db/PCAP*100);$('#pm2').textContent=l+'%';$('#pm2').style.color=l>100?C.pink:l>60?'#d48b00':'';
+ const bad={stampede:['err'],avalanche:['err'],penetration:['null'],hotkey:['slow'],stale:['stale']}[PT.k];
+ $('#pm3').textContent=w.filter(d=>bad.includes(d.kind)).length;
+ if(PT.k==='penetration')$('#pm3l').textContent=`bogus lookups reaching the DB (last 8 s) · ${w.filter(d=>d.kind==='blocked').length} blocked by the filter`;
+ while(PT.done.length&&PT.t-PT.done[0].t>9)PT.done.shift()}
+function ptLoop(now){const dt=Math.min(50,now-(ptLast||now))*SPEED;ptLast=now;
+ if(PT.vis&&PWd){const sc=PS[PT.k];PT.t+=dt/1000;PT.acc+=dt/1000*sc.rate*(.6+Math.random()*.8);while(PT.acc>=1){PT.acc--;ptSpawn()}
+  let exp=0;PT.tiles.forEach(T=>{if(T.ttlMax&&T.present){T.ttl-=dt/1000;if(T.ttl<=0){T.present=false;exp++;if(T.hot){PT.banner=T.k+' expired!';PT.bUntil=PT.t+1.8}}}});
+  if(PT.k==='avalanche'&&exp>=3){PT.banner=exp+' keys expired at the same moment!';PT.bUntil=PT.t+2}
+  if(PT.k==='stale'&&exp){PT.banner='TTL ran out: next read loads the new price';PT.bUntil=PT.t+2}
+  if(sc.admin&&PT.t>=PT.nextAdm){PT.nextAdm=PT.t+8;ptAdmin()}
+  for(let i=PT.reqs.length-1;i>=0;i--)if(padv(PT.reqs[i],dt))PT.reqs.splice(i,1);
+  PT.us.forEach(u=>{if(u.until<PT.t)u.s=0});PT.sampleT+=dt;if(PT.sampleT>300){PT.sampleT=0;ptSample()}
+  ptDraw(now)}
+ requestAnimationFrame(ptLoop)}
+ptSet('stampede');requestAnimationFrame(ptLoop);
+/* WRITES */
+const ws=$('#wsvg'),wl=$('#wlog');
+const WN={app:{x:110,y:160,label:'App',sub:'writes x',color:C.violet},cache:{x:400,y:62,label:'Cache',sub:'fast, volatile',color:C.mint,ink:'#06281f'},db:{x:690,y:160,label:'Database',sub:'durable, slow',color:C.orange}};
+buildFlow(ws,WN,[['app','cache'],['cache','db'],['app','db']]);
+const dirty=mk('text',{x:400,y:118,class:'dirty','text-anchor':'middle'},ws);dirty.textContent='● dirty: not in DB yet';
+const wm=(a,b,col,lab,txt)=>async()=>{logTo(wl,txt,col);await move(ws,WN[a],WN[b],0,col,lab,800)};
+const pause=(txt,ms)=>async()=>{logTo(wl,txt,C.amber);await sleep(ms)};
+const W2={
+ 'Write-through':{s:[wm('app','cache',C.violet,'SET x=5','App writes x=5 to the cache.'),wm('cache','db',C.orange,'x=5','Cache writes the same value to the DB synchronously.'),wm('db','cache',C.mint,'ack','DB confirms.'),wm('cache','app',C.mint,'ack','Only now does the app get its ack. Cache and DB agree.')],
+  d:['Every write goes to the cache <i>and</i> the database before it is acknowledged.','Cache always matches the DB; reads right after a write hit; simple recovery.','Each write pays both latencies; you may cache values no one reads (pair with TTL).','User profiles, settings, product catalogue: read often, must be fresh.']},
+ 'Write-back':{s:[wm('app','cache',C.violet,'SET x=5','App writes x=5 to the cache only.'),async()=>{dirty.classList.add('on')},wm('cache','app',C.mint,'ack','Ack right away: super fast. x is marked dirty.'),wm('app','cache',C.violet,'SET x=6','Another write, x=6, again cache only.'),wm('cache','app',C.mint,'ack','Ack. Writes are absorbed by the cache.'),pause('Time passes… if the cache crashed now, x=6 would be lost.',1300),wm('cache','db',C.orange,'flush x=6','Cache flushes the latest value in a batch: 1 DB write instead of 2.'),async()=>{dirty.classList.remove('on');logTo(wl,'DB updated asynchronously. Dirty flag cleared.',C.mint)}],
+  d:['Writes go to the cache only and are flushed to the DB later, often batched. Also called write-behind.','Lowest write latency; merges many writes to the same key; shields the DB from write bursts.','Data loss if the cache fails before flushing; DB is temporarily behind; more complex.','View counters, likes, game scores, analytics, and CPU caches (L1/L2 are write-back).']},
+ 'Write-around':{s:[wm('app','db',C.orange,'x=5','The write goes straight to the DB, skipping the cache.'),wm('db','app',C.mint,'ack','DB confirms.'),wm('app','cache',C.pink,'DEL x','App invalidates the old cached x.'),pause('Later, someone reads x…',700),wm('app','cache',C.violet,'GET x','Read checks the cache.'),wm('cache','app',C.pink,'miss','Miss, because the write skipped the cache.'),wm('app','db',C.orange,'SELECT','Load from the DB.'),wm('db','app',C.orange,'x=5','Fresh value returned.'),wm('app','cache',C.mint,'SET x=5','Now it is cached for the next readers.')],
+  d:['Writes bypass the cache and go to the DB; the cached copy is deleted. The cache fills only on reads.','Cache is not flooded with data that is written but never read.','The first read after every write is a miss (higher read latency).','Logs, uploads, chat history, bulk imports: written a lot, read rarely.']},
+ 'Cache-aside (read)':{s:[wm('app','cache',C.violet,'GET x','App asks the cache.'),wm('cache','app',C.pink,'miss','Miss.'),wm('app','db',C.orange,'SELECT','App itself queries the DB.'),wm('db','app',C.orange,'row','Row returned.'),wm('app','cache',C.mint,'SET ttl','App puts it in the cache with a TTL.')],
+  d:['Also called lazy loading. The application code manages the cache: check, on miss load from DB, then fill.','Only requested data is cached; cache failure is not fatal (app falls back to DB); works with any store.','Three trips on a miss; stale data unless you invalidate on writes.','The default for most web apps using Redis or Memcached.']},
+ 'Read-through':{s:[wm('app','cache',C.violet,'GET x','App only ever talks to the cache.'),wm('cache','db',C.orange,'load x','On a miss, the cache loads from the DB by itself.'),wm('db','cache',C.orange,'row','DB returns the row to the cache.'),wm('cache','app',C.mint,'x','Cache stores it and returns it. App code stays simple.')],
+  d:['Like cache-aside, but the cache library or service does the loading through a configured loader.','Cleaner app code; one place for loading logic; often paired with write-through.','The cache must know the data source; less flexible.','Caffeine/Guava loaders, NCache, Amazon DynamoDB Accelerator (DAX).']}};
+let wCur='Write-through',wRun=0;
+function wTabs(){$('#wtabs').innerHTML=Object.keys(W2).map(k=>`<button role="tab" aria-selected="${k===wCur}">${k}</button>`).join('');
+ const [how,pro,con,use]=W2[wCur].d;$('#wdesc').innerHTML=`<h3>${wCur}</h3><p>${how}</p><b style="color:#0a8f6c">Pros</b><p>${pro}</p><b style="color:${C.pink}">Cons</b><p>${con}</p><b style="color:${C.violet}">Use it for</b><p>${use}</p>`}
+$('#wtabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;wCur=b.textContent;wRun++;dirty.classList.remove('on');wTabs();wPlay()});
+async function wPlay(){const my=++wRun;dirty.classList.remove('on');for(const s of W2[wCur].s){if(my!==wRun)return;await s()}}
+$('#wPlay').onclick=wPlay;wTabs();
+
+/* PLACEMENT */
+const L=[['Browser / client cache',0,'HTTP Cache-Control, ETag, service worker, localStorage',C.blue],['CDN edge',20,'Cloudflare, CloudFront, Akamai: static files and public pages near users',C.sky],['Reverse proxy / load balancer',3,'Nginx, Varnish: whole HTTP responses',C.mint],['App server memory (L1)',0.1,'Caffeine, Guava, a dictionary in the process',C.violet],['Distributed cache (L2)',1,'Redis, Memcached in the same data center as the app',C.orange],['Database',40,'Buffer pool, query cache, read replicas, materialized views',C.pink]];
+$('#plSel').innerHTML=L.map((l,i)=>`<option value="${i}" ${i===4?'selected':''}>${l[0]}</option>`).join('');
+$('#layers').innerHTML=L.map(([n,ms,ex,c])=>`<div class="ly" style="--c:${c}"><span class="sw"></span><b>${n}</b><span class="ms">+${ms} ms</span><small>${ex}</small></div>`).join('');
+let pRun=0;$('#plGo').onclick=async()=>{const my=++pRun,t=+$('#plSel').value,els=[...$('#layers').children];els.forEach(e=>e.classList.remove('lit','hitl'));$('#plRes').textContent='';let tot=0;
+ for(let i=0;i<=t;i++){if(my!==pRun)return;await sleep(420);tot+=L[i][1];els[i].classList.add(i===t?'hitl':'lit')}
+ $('#plRes').innerHTML=`Served by <span style="color:${L[t][3]}">${L[t][0]}</span> in about ${tot<1?tot.toFixed(1):Math.round(tot)} ms${t<5?`, saving the ${L.slice(t+1).map(l=>l[0].split(' ')[0].toLowerCase()).join(', ')} trip${t<4?'s':''}`:''}.`};
+
+/* GLOBAL */
+const gs=$('#gsvg');let gMode='local',price={s1:'$10',s2:'$10',s3:'$10',g:'$10'};
+function gDraw(){gs.innerHTML='';const xs=[130,360,590];
+ mk('rect',{x:300,y:12,width:120,height:40,rx:12,fill:C.blue},gs);const ut=mk('text',{x:360,y:38,fill:'#fff'},gs);ut.textContent='Users';
+ xs.forEach((x,i)=>{mk('path',{d:`M360,52 L${x},100`,class:'link'},gs);mk('rect',{x:x-80,y:100,width:160,height:50,rx:12,fill:C.violet},gs);const t=mk('text',{x,y:131,fill:'#fff'},gs);t.textContent='App server '+(i+1)});
+ const loc=mk('g',{class:'fade'+(gMode==='local'?'':' hid')},gs);
+ xs.forEach((x,i)=>{const v=price['s'+(i+1)],bad=v!==price.g;mk('path',{d:`M${x},150 L${x},185`,class:'link'},loc);mk('rect',{x:x-70,y:185,width:140,height:52,rx:12,fill:bad?C.pink:C.mint},loc);const t=mk('text',{x,y:207,fill:bad?'#fff':'#06281f'},loc);t.textContent='local cache';const t2=mk('text',{x,y:228,fill:bad?'#fff':'#06281f'},loc);t2.textContent='price '+v;mk('path',{d:`M${x},237 L360,272`,class:'link'},loc)});
+ const glb=mk('g',{class:'fade'+(gMode==='global'?'':' hid')},gs);
+ xs.forEach(x=>mk('path',{d:`M${x},150 L${x},190`,class:'link'},glb));mk('rect',{x:60,y:190,width:600,height:52,rx:14,fill:C.mint},glb);
+ const gt=mk('text',{x:360,y:212,fill:'#06281f'},glb);gt.textContent='Global cache cluster (Redis)';const gt2=mk('text',{x:360,y:233,fill:'#06281f'},glb);gt2.textContent='price '+price.g+' (one copy, everyone agrees)';mk('path',{d:'M360,242 L360,272',class:'link'},glb);
+ mk('rect',{x:280,y:272,width:160,height:46,rx:12,fill:C.orange},gs);const dt=mk('text',{x:360,y:300,fill:'#fff'},gs);dt.textContent='Database  price '+price.g;}
+function gSet(m){gMode=m;$('#gLocal').setAttribute('aria-selected',m==='local');$('#gGlobal').setAttribute('aria-selected',m==='global');price={s1:'$10',s2:'$10',s3:'$10',g:'$10'};gDraw();logTo($('#glog'),m==='local'?'Each server has its own cache. Press “Update price”.':'All servers share one cache. Press “Update price”.',C.sky)}
+$('#gLocal').onclick=()=>gSet('local');$('#gGlobal').onclick=()=>gSet('global');
+$('#gUpd').onclick=async()=>{price={s1:'$10',s2:'$10',s3:'$10',g:'$10'};gDraw();await move(gs,{x:130,y:125},{x:360,y:295},0,C.amber,'$12',900);price.g='$12';
+ if(gMode==='local'){price.s1='$12';gDraw();logTo($('#glog'),'Server 1 updated the DB and its own cache. Servers 2 and 3 still serve $10: users see different prices.',C.pink)}
+ else{gDraw();logTo($('#glog'),'Server 1 updated the DB and deleted the shared key. Every server now reads $12.',C.mint)}};
+gDraw();
+
+/* RING */
+const rs=$('#ring');let four=false,prev={};
+function hsh(s){let h=2166136261;for(const ch of s){h^=ch.charCodeAt(0);h=Math.imul(h,16777619)}return(h>>>0)/4294967296}
+function ring(){rs.innerHTML='';const cx=160,cy=160,R=118;mk('circle',{cx,cy,r:R,fill:'none',stroke:'var(--line)','stroke-width':8},rs);
+ const ns=[['C1',C.violet,.05],['C2',C.orange,.38],['C3',C.blue,.7]];if(four)ns.push(['C4',C.sky,.88]);
+ const keys=Array.from({length:18},(_,i)=>['k'+(i+1),hsh('user:'+(i*7+3))]);let moved=0;const own={};
+ keys.forEach(([k,a])=>{const o=[...ns].sort((p,q)=>p[2]-q[2]).find(n=>n[2]>=a)||ns.reduce((p,q)=>p[2]<q[2]?p:q);own[k]=o[0];
+  const x=cx+R*Math.sin(a*2*Math.PI),y=cy-R*Math.cos(a*2*Math.PI);const mv=prev[k]&&prev[k]!==o[0];if(mv)moved++;mk('circle',{cx:x,cy:y,r:7,fill:o[1],class:'kd'+(mv?' mv':''),stroke:'var(--card)','stroke-width':2},rs)});
+ ns.forEach(([n,c,a])=>{const x=cx+(R+0)*Math.sin(a*2*Math.PI),y=cy-R*Math.cos(a*2*Math.PI);mk('circle',{cx:x,cy:y,r:17,fill:c,stroke:'var(--card)','stroke-width':3},rs);const t=mk('text',{x,y:y+4,fill:'#fff'},rs);t.textContent=n});
+ const t=mk('text',{x:cx,y:cy+4,fill:'var(--ink)',style:'font-size:13px'},rs);t.textContent=`${keys.length} keys, ${ns.length} servers`;
+ if(Object.keys(prev).length)$('#ringMsg').textContent=four?`Only ${moved} of ${keys.length} keys moved (pulsing). With % N, about ${Math.round(keys.length*3/4)} would.`:`Removed C4: its ${moved} keys went back to the next server.`;
+ prev=own}
+ring();$('#ringAdd').onclick=()=>{four=!four;$('#ringAdd').textContent=four?'Remove server C4':'Add server C4';ring()};
+
+/* LIVE SYSTEM */
+const cv=$('#live'),ctx=cv.getContext('2d'),sp=$('#spark'),sx=sp.getContext('2d');
+let LW=0,LH=0,NW=110,NH=44;const NU=18,P={};
+function layout(){NW=Math.max(62,Math.min(130,LW*.13));NH=LW<560?36:46;
+ const ux0=LW*.02,uw=LW*.14,uy0=LH*.13,uh=LH*.8;
+ for(let i=0;i<NU;i++)P['u'+i]={x:ux0+uw*((i%3)+.5)/3,y:uy0+uh*(Math.floor(i/3)+.5)/6};
+ P.lb={x:LW*.29,y:LH*.5};[.2,.5,.8].forEach((y,i)=>P['a'+i]={x:LW*.49,y:LH*y});
+ [.13,.31,.49].forEach((y,i)=>P['c'+i]={x:LW*.73,y:LH*y});P.db={x:LW*.84,y:LH*.8}}
+function sizeLive(){const d=devicePixelRatio||1;LW=cv.clientWidth;LH=cv.clientHeight;cv.width=LW*d;cv.height=LH*d;ctx.setTransform(d,0,0,d,0,0);
+ const w2=sp.clientWidth,h2=sp.clientHeight;sp.width=w2*d;sp.height=h2*d;sx.setTransform(d,0,0,d,0,0);layout()}
+const roLive=new ResizeObserver(sizeLive);roLive.observe(cv);roLive.observe(sp);
+const CAP=4,reqs=[],sides=[],done=[],hist=[],heat=[0,0,0],users=Array.from({length:NU},()=>({s:0,until:0})),glow={};
+let dbIn=0,dbShown=0,acc=0,lastT=0,sampleT=0,visible=false;
+const S={t:0,paused:reduce,protect:false,l1:false};
+const LG=(a,b,d,col,h={})=>({a,b,d,col,start:h.start,end:h.end,e:0,ox:0,oy:0});
+const Wt=(at,d,col,h={})=>({a:at,b:at,d,col,start:h.start,end:h.end,e:0,wait:1,ox:(Math.random()-.5)*.8,oy:(Math.random()-.5)*.6});
+function flashNode(k,c){glow[k]={c,until:S.t+.35}}
+function spawn(){
+ const u=Math.floor(Math.random()*NU),a=Math.floor(Math.random()*3),A='a'+a,U='u'+u;users[u]={s:1,until:1e9};
+ const r={u,legs:[],lat:0,hit:false,err:false,i:0};
+ const back=col=>[LG(A,'lb',260,col),LG('lb',U,300,col)];
+ r.legs.push(LG(U,'lb',300,C.blue),LG('lb',A,280,C.blue));
+ if(S.l1&&S.hot&&Math.random()<.65){r.legs.push(Wt(A,140,C.sky,{start:()=>flashNode(A,C.sky)}),...back(C.sky));r.lat=.3;r.hit=true}
+ else{
+  const via=S.cacheOn&&S.down<=0;const s=S.hot&&Math.random()<.72?1:Math.floor(Math.random()*3);let hit=false,wait=false;
+  if(via){heat[s]+=1;
+   if(S.stLeft>0){S.stLeft--;if(S.protect){if(!S.leader)S.leader=true;else{wait=true;hit=true}}}
+   else hit=Math.random()<S.hitP*S.warm;
+   r.legs.push(LG(A,'c'+s,300,C.violet,{end:()=>flashNode('c'+s,hit?C.mint:C.pink)}));
+   if(wait)r.legs.push(Wt('c'+s,1200+Math.random()*300,C.amber))}
+  if(hit){r.legs.push(LG('c'+s,A,300,C.mint),...back(C.mint));r.lat=wait?55:1.5+Math.random()*2;r.hit=true}
+  else{
+   if(via)r.legs.push(LG('c'+s,A,240,C.pink));
+   r.legs.push(LG(A,'db',420,C.orange),Wt('db',600,C.orange,{start:(q,g)=>{dbIn++;const over=Math.max(0,dbIn-CAP)/CAP;g.d=Math.min(1400,600*(1+over*2.2));q.lat=40+Math.random()*15+over*190;
+     if(q.lat>320){q.err=true;q.lat=1000;q.legs.slice(q.i+1).forEach(x=>x.col=C.pink)}},end:()=>{dbIn--}}),
+    LG('db',A,420,C.orange,{end:q=>{if(!q.err&&via)sides.push({i:0,legs:[LG(A,'c'+s,320,C.mint,{end:()=>{S.warm=Math.min(1,S.warm+.025)}})]})}}),...back(C.orange))}
+ }
+ reqs.push(r)}
+function adv(r,dt){let rem=dt;while(rem>0&&r.i<r.legs.length){const g=r.legs[r.i];if(!g.st){g.st=1;g.start&&g.start(r,g)}const need=g.d-g.e;if(rem>=need){g.e=g.d;rem-=need;g.end&&g.end(r,g);r.i++}else{g.e+=rem;rem=0}}return r.i>=r.legs.length}
+const SC={
+ normal:['Normal day',C.blue,{rate:8},'Steady traffic. About 90% of reads are answered by Redis in a couple of milliseconds, so the database barely notices.','Mostly green dots coming back, database gauge low.'],
+ nocache:['No cache',C.pink,{rate:8,cacheOn:false},'The same traffic with the cache switched off. Every request queues at the database.','The database fills with dots, load passes 100%, latency climbs and some users time out.'],
+ flash:['Flash sale',C.amber,{rate:15,hitP:.97,flash:true},'Big sale at 12:00. Traffic triples. Every 7 seconds the hot product key expires and a crowd misses at the same time: a cache stampede.','Orange bursts to the database on each expiry. Now tick “Stampede protection”: one request rebuilds the key while the rest wait (amber) and then hit.'],
+ crash:['Cache crash',C.violet,{rate:8,down:4,warm:.03},'A Redis node crashes. For 4 seconds everything falls through to the database (avalanche). Then Redis comes back empty and slowly warms up.','The hit ratio starting from zero and climbing as green SET dots refill the cache.'],
+ hot:['Celebrity post',C.orange,{rate:12,hot:true},'A celebrity posts and millions open the same post. One key lives on Redis 2, so that one shard runs red hot while the others idle.','Redis 2 glowing. Tick “Local L1 cache”: app servers keep the hot key in their own memory (sky-blue dots) and Redis 2 cools down.']};
+let scn='normal';
+function applyScn(k){scn=k;Object.assign(S,{rate:8,cacheOn:true,hitP:.9,warm:1,hot:false,flash:false,down:0,stLeft:0,leader:false,nextSt:S.t+2.5,banner:'',bannerUntil:0},SC[k][2]);
+ if(k==='crash'){S.banner='Redis crashed!';S.bannerUntil=S.t+3}
+ $('#scn').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===k));
+ $('#story').innerHTML=`<h3 style="color:${SC[k][1]}">${SC[k][0]}</h3><p>${SC[k][3]}</p><p><b>Watch for:</b> ${SC[k][4]}</p>`}
+$('#scn').innerHTML=Object.entries(SC).map(([k,v])=>`<button data-k="${k}" style="background:${v[1]}${k==='flash'?';color:#2a1f00':''}">${v[0]}</button>`).join('');
+$('#scn').addEventListener('click',e=>{const b=e.target.closest('button');if(b)applyScn(b.dataset.k)});
+$('#tProt').onchange=e=>{S.protect=e.target.checked};$('#tL1').onchange=e=>{S.l1=e.target.checked};
+$('#lPause').onclick=()=>{S.paused=!S.paused;$('#lPause').textContent=S.paused?'Play':'Pause'};
+if(S.paused)$('#lPause').textContent='Play';
+const ioL=new IntersectionObserver(es=>{visible=es[0].isIntersecting},{threshold:.05});ioL.observe(cv);
+function sample(){const w=done.filter(d=>S.t-d.t<5),n=w.length;
+ $('#mR').textContent=(n/Math.min(5,Math.max(1,S.t))).toFixed(1);
+ const ok=w.filter(d=>!d.err);$('#mH').textContent=n?Math.round(100*w.filter(d=>d.hit).length/n)+'%':'–';
+ const avg=ok.length?ok.reduce((s,d)=>s+d.lat,0)/ok.length:0;$('#mL').textContent=n?(avg<10?avg.toFixed(1):Math.round(avg))+' ms':'–';
+ const load=Math.round(dbIn/CAP*100);$('#mD').textContent=load+'%';$('#mD').style.color=load>100?C.pink:load>60?'#d48b00':'';
+ $('#mE').textContent=w.filter(d=>d.err).length;
+ hist.push({db:load,lat:avg});if(hist.length>120)hist.shift();while(done.length&&S.t-done[0].t>6)done.shift();drawSpark()}
+function drawSpark(){const w=sp.clientWidth,h=sp.clientHeight;sx.clearRect(0,0,w,h);
+ sx.strokeStyle='rgba(128,128,128,.25)';sx.setLineDash([3,4]);sx.beginPath();const y100=h-(100/250)*h;sx.moveTo(0,y100);sx.lineTo(w,y100);sx.stroke();sx.setLineDash([]);
+ [['db',250,C.orange],['lat',300,C.blue]].forEach(([k,mx,c])=>{sx.strokeStyle=c;sx.lineWidth=2.5;sx.beginPath();hist.forEach((p,i)=>{const x=w*(i/(119)),y=h-Math.min(1,p[k]/mx)*(h-4)-2;i?sx.lineTo(x,y):sx.moveTo(x,y)});sx.stroke()});
+ sx.fillStyle='rgba(128,128,128,.9)';sx.font='11px DM Sans';sx.fillText('DB 100%',4,y100-3)}
+function rrect(x,y,w,h,r){ctx.beginPath();if(ctx.roundRect)ctx.roundRect(x,y,w,h,r);else ctx.rect(x,y,w,h)}
+function box(k,label,col,ink,sub,scale=1,dx=0){const p=P[k],w=NW*scale,h=NH*scale;const g=glow[k];
+ if(g&&g.until>S.t){ctx.shadowColor=g.c;ctx.shadowBlur=22}rrect(p.x-w/2+dx,p.y-h/2,w,h,12);ctx.fillStyle=col;ctx.fill();ctx.shadowBlur=0;
+ ctx.fillStyle=ink;ctx.textAlign='center';ctx.font=`700 ${LW<560?11:14}px Sora,sans-serif`;ctx.fillText(label,p.x+dx,p.y+(sub?-2:5));
+ if(sub){ctx.font=`500 ${LW<560?10:12}px DM Sans,sans-serif`;ctx.fillText(sub,p.x+dx,p.y+14)}}
+function seg(a,b){ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke()}
+function mix(a,b,t){const pa=a.match(/\w\w/g).map(x=>parseInt(x,16)),pb=b.match(/\w\w/g).map(x=>parseInt(x,16));return`rgb(${pa.map((v,i)=>Math.round(v+(pb[i]-v)*t)).join(',')})`}
+function pos(g){const a=P[g.a],b=P[g.b];if(!a||!b)return{x:0,y:0};if(g.wait){const sc=g.a==='db'?1.3:1;return{x:a.x+g.ox*NW*sc,y:a.y+g.oy*NH*sc}}
+ const t=g.d?g.e/g.d:1,e=t<.5?2*t*t:1-(-2*t+2)*(-2*t+2)/2;return{x:a.x+(b.x-a.x)*e,y:a.y+(b.y-a.y)*e}}
+function drawLive(now){ctx.clearRect(0,0,LW,LH);const nar=LW<560;
+ ctx.strokeStyle='rgba(255,255,255,.16)';ctx.lineWidth=2;ctx.setLineDash([5,7]);ctx.lineDashOffset=-now/40;
+ seg({x:LW*.165,y:LH*.5},P.lb);for(let i=0;i<3;i++){seg(P.lb,P['a'+i]);seg(P['a'+i],{x:P.c1.x-NW/2,y:P.c1.y});seg(P['a'+i],P.db)}ctx.setLineDash([]);
+ ctx.fillStyle='#ffffffcc';ctx.font=`700 ${nar?11:13}px Sora,sans-serif`;ctx.textAlign='center';ctx.fillText('Users',LW*.09,LH*.07);
+ users.forEach((u,i)=>{const p=P['u'+i],c=u.s===2?C.mint:u.s===3?C.pink:u.s===1?'#9fb6ff':'#ffffff55',r=nar?4:6;
+  ctx.fillStyle=c;ctx.beginPath();ctx.arc(p.x,p.y-r,r,0,7);ctx.fill();ctx.beginPath();ctx.arc(p.x,p.y+r*1.9,r*1.5,Math.PI,0);ctx.fill();
+  if(u.s===3){ctx.fillStyle=C.pink;ctx.font='700 11px DM Sans';ctx.fillText('✕',p.x+r*2,p.y-r*1.6)}});
+ box('lb',nar?'LB':'Load balancer',C.blue,'#fff',nar?'':'spreads traffic');
+ for(let i=0;i<3;i++)box('a'+i,'App '+(i+1),C.violet,'#fff',S.l1&&S.hot&&!nar?'L1: post#1':'');
+ ctx.fillStyle='#ffffffcc';ctx.font=`700 ${nar?11:13}px Sora,sans-serif`;ctx.fillText(nar?'Redis':'Redis cache cluster',P.c0.x,P.c0.y-NH/2-10);
+ for(let i=0;i<3;i++){const h=Math.min(1,heat[i]/9);const down=S.down>0||!S.cacheOn;
+  box('c'+i,(nar?'R':'Redis ')+(i+1),down?'#4a4e66':mix('06d6a0','ff4d6d',h),down?'#c9cbe0':(h>.5?'#fff':'#06281f'),down?(S.cacheOn?'DOWN':'off'):(h>.6?'HOT':''))}
+ const load=dbShown/CAP;const dc=load<.6?C.mint:load<1?C.amber:C.pink;const shake=load>1?Math.sin(now/28)*Math.min(5,(load-1)*4+1.5):0;
+ box('db','Database',dc,load<1?'#1a1a1a':'#fff',Math.round(load*100)+'% load',1.3,shake);
+ const bw=NW*1.3,bx=P.db.x-bw/2,by=P.db.y+NH*.65+8;ctx.fillStyle='#ffffff22';rrect(bx,by,bw,7,4);ctx.fill();ctx.fillStyle=dc;rrect(bx,by,bw*Math.min(1,load/2),7,4);ctx.fill();
+ for(const r of reqs.concat(sides)){const g=r.legs[r.i];if(!g)continue;const p=pos(g);const rad=g.wait?4+Math.sin(now/120+g.ox*9)*1.2:5;
+  ctx.fillStyle=g.col;ctx.beginPath();ctx.arc(p.x,p.y,rad,0,7);ctx.fill();if(!g.wait){ctx.strokeStyle='#ffffffaa';ctx.lineWidth=1.5;ctx.stroke()}}
+ {const p=P.db;ctx.font=`700 ${nar?11:14}px Sora,sans-serif`;ctx.textAlign='center';ctx.lineWidth=4;ctx.strokeStyle='#1d2357';ctx.fillStyle='#fff';const tx=Math.round(load*100)+'% load';ctx.strokeText('Database',p.x+shake,p.y-2);ctx.fillText('Database',p.x+shake,p.y-2);ctx.font=`700 ${nar?10:12}px DM Sans,sans-serif`;ctx.strokeText(tx,p.x+shake,p.y+14);ctx.fillText(tx,p.x+shake,p.y+14)}
+ if(S.banner&&S.bannerUntil>S.t){ctx.font=`700 ${nar?13:16}px Sora,sans-serif`;const tw=ctx.measureText(S.banner).width+28;ctx.fillStyle=C.amber;rrect(LW/2-tw/2,10,tw,32,16);ctx.fill();ctx.fillStyle='#2a1f00';ctx.fillText(S.banner,LW/2,32)}}
+function loop(now){const dt=Math.min(50,now-(lastT||now))*SPEED;lastT=now;
+ if(!S.paused&&visible){S.t+=dt/1000;acc+=dt/1000*S.rate*(.6+Math.random()*.8);while(acc>=1){acc--;spawn()}
+  if(S.flash&&S.t>=S.nextSt){S.nextSt=S.t+7;S.stLeft=16;S.leader=false;S.banner='Key product:42 expired!';S.bannerUntil=S.t+1.6}
+  if(S.down>0){S.down-=dt/1000;if(S.down<=0){S.banner='Redis is back, but empty (cold)';S.bannerUntil=S.t+2.5}}
+  for(let i=reqs.length-1;i>=0;i--){const r=reqs[i];if(adv(r,dt)){done.push({t:S.t,lat:r.lat,hit:r.hit,err:r.err});users[r.u]={s:r.err?3:2,until:S.t+(r.err?1.6:.7)};reqs.splice(i,1)}}
+  for(let i=sides.length-1;i>=0;i--)if(adv(sides[i],dt))sides.splice(i,1);
+  for(let i=0;i<3;i++)heat[i]*=Math.pow(.5,dt/700);users.forEach(u=>{if(u.until<S.t)u.s=0});
+  dbShown+=(dbIn-dbShown)*Math.min(1,dt/200);sampleT+=dt;if(sampleT>250){sampleT=0;sample()}}
+ if(visible&&LW)drawLive(now);requestAnimationFrame(loop)}
+applyScn('normal');requestAnimationFrame(loop);
+
+const wild=[['Netflix',C.pink,'Video files are cached on Open Connect boxes placed inside internet providers’ networks, so a stream travels a few hops, not across oceans. EVCache, a memcached-based cache, sits in front of its data stores.'],
+['Facebook',C.blue,'Runs one of the largest Memcache deployments. Its “leases” trick, published in 2013, stops both stale sets and thundering herds, the exact bugs shown above.'],
+['Twitter / X',C.sky,'Home timelines are precomputed and kept in Redis, so opening the app reads a ready list instead of querying who-follows-whom live.'],
+['Stack Overflow',C.orange,'A small in-memory L1 cache on each web server plus a shared Redis L2: the two-tier setup from the placement section.'],
+['Amazon DynamoDB DAX',C.violet,'A read-through and write-through cache in front of DynamoDB that turns millisecond reads into microsecond reads without changing app logic.'],
+['Your browser',C.mint,'Cache-Control and ETag headers let the browser reuse images, scripts and fonts, so a second visit loads much faster than the first.']];
+$('#wild').innerHTML=wild.map(([n,c,d])=>`<div class="card" style="--c:${c}"><h3>${n}</h3><p>${d}</p></div>`).join('');
+}
+</script>
+</body></html>
