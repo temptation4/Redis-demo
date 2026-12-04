@@ -1,5 +1,9 @@
 # 🛒 Spring Boot + Redis Cache Example
 
+## Animated Caching Guide
+
+Live page: https://temptation4.github.io/Redis-demo/caching-animated.html
+
 ## 📌 Overview
 This project demonstrates **how to integrate Redis caching** into a Spring Boot application using **Jedis** as the connection factory.  
 The application manages **Product** data, caching frequently accessed records to improve performance and reduce database load.
@@ -40,9 +44,7 @@ Neelu Sahai
 
 ---
 
-## Animated Caching Guide
 
-Live page: https://temptation4.github.io/Redis-demo/caching-animated.html
 
 Or download caching-animated.html from this repo and open it in any browser. It is a single self-contained file.
 
