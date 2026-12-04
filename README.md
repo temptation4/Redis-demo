@@ -37,3 +37,13 @@ Make sure Redis is running locally on port 6379.
 
 ✨ Author
 Neelu Sahai
+
+---
+
+## Animated Caching Guide
+
+Live page: https://temptation4.github.io/Redis-demo/caching-animated.html
+
+Or download caching-animated.html from this repo and open it in any browser. It is a single self-contained file.
+
+It covers a live simulation of users, app servers, Redis and the database with real-world scenarios, a corner-shop analogy for how caching works, eviction policies with a simulator, thrashing with symptoms and fixes, cache problems such as stampede, penetration, avalanche, hot keys and stale data with animated fixes, write-through, write-back and write-around, where to place a cache, and local vs global caches.
